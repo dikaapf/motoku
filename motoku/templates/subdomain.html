@@ -88,12 +88,42 @@
         <a class="btn btn-sm btn-outline-success mt-3" href="{{ url_for('recon') }}?q={{ data.domain }}"><i class="bi bi-radar"></i> Jalankan recon lengkap untuk {{ data.domain }}</a>
         {% endcall %}
 
-        <div class="card border-warning">
-            <div class="card-header"><i class="bi bi-graph-up"></i> Visual Mapping <small class="text-secondary">(maks 150 host hidup; merah = potensi takeover)</small></div>
-            <div class="card-body p-0">
-                <div id="subdomain-graph" style="width:100%;height:500px;background:#0a0e0a;"></div>
+        {% if data.graph %}
+        <section class="sg-card" id="sg-card">
+            <header class="sg-head">
+                <div class="sg-title">
+                    <span class="sg-title-icon"><i class="bi bi-diagram-2"></i></span>
+                    <div>
+                        <h6 class="mb-0">Visual Mapping</h6>
+                        <small>{{ data.domain }} · maks 150 host hidup</small>
+                    </div>
+                </div>
+                <div class="sg-search">
+                    <i class="bi bi-search"></i>
+                    <input type="search" id="sg-search" placeholder="Cari host, IP, CNAME…" autocomplete="off" aria-label="Cari node">
+                    <span id="sg-search-count"></span>
+                </div>
+            </header>
+            <div class="sg-legend" id="sg-legend" role="group" aria-label="Filter tipe node"></div>
+            <div class="sg-stage" id="sg-stage" tabindex="-1">
+                <div id="subdomain-graph"></div>
+                <div class="sg-toolbar" role="toolbar" aria-label="Kontrol graph">
+                    <button type="button" data-act="zoom-in" title="Zoom in"><i class="bi bi-plus-lg"></i></button>
+                    <button type="button" data-act="zoom-out" title="Zoom out"><i class="bi bi-dash-lg"></i></button>
+                    <button type="button" data-act="fit" title="Tampilkan semua"><i class="bi bi-arrows-angle-contract"></i></button>
+                    <span class="sg-sep"></span>
+                    <button type="button" data-act="expand" title="Buka semua cabang" aria-pressed="false"><i class="bi bi-arrows-expand"></i></button>
+                    <button type="button" data-act="png" title="Export PNG"><i class="bi bi-image"></i></button>
+                    <button type="button" data-act="fullscreen" title="Layar penuh"><i class="bi bi-fullscreen"></i></button>
+                </div>
+                <aside class="sg-panel" id="sg-panel" hidden>
+                    <button type="button" class="sg-panel-close" id="sg-panel-close" aria-label="Tutup"><i class="bi bi-x-lg"></i></button>
+                    <div id="sg-panel-body"></div>
+                </aside>
+                <div class="sg-hint"><i class="bi bi-mouse"></i> Klik node untuk buka/tutup · scroll/drag untuk geser · Ctrl+scroll untuk zoom</div>
             </div>
-        </div>
+        </section>
+        {% endif %}
         {% endif %}
     </div>
 </div>
@@ -104,6 +134,7 @@
 <script>
     window.__GRAPH_DATA = {{ data.graph | tojson | safe }};
 </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="{{ url_for('static', filename='subdomain.js') }}"></script>
 {% endif %}
 {% endblock %}

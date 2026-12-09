@@ -257,37 +257,18 @@ def _mx(domain):
 
 
 # ── Graph (vis-network) ──
-_STYLE = {
-    'domain': {'shape': 'box', 'font': {'size': 20, 'face': 'monospace', 'color': '#00ff88'},
-               'borderWidth': 3, 'color': {'background': '#0d2810', 'border': '#00ff88'}},
-    'subdomain': {'font': {'face': 'monospace', 'color': '#88ddff'},
-                  'color': {'background': '#0a1a28', 'border': '#00ccff'}},
-    'takeover': {'font': {'face': 'monospace', 'color': '#ff6666'},
-                 'color': {'background': '#3a0a0a', 'border': '#ff3333'}, 'borderWidth': 3},
-    'ip': {'shape': 'ellipse', 'font': {'face': 'monospace', 'color': '#ffaa44'},
-           'color': {'background': '#281a0a', 'border': '#ff8800'}},
-    'cname': {'shape': 'ellipse', 'font': {'face': 'monospace', 'color': '#cccccc', 'size': 10},
-              'color': {'background': '#1a1a1a', 'border': '#888888'}},
-    'mx': {'shape': 'diamond', 'font': {'face': 'monospace', 'color': '#ff6666'},
-           'color': {'background': '#281010', 'border': '#ff4444'}},
-    'ns': {'shape': 'triangle', 'font': {'face': 'monospace', 'color': '#dd88ff'},
-           'color': {'background': '#1a1030', 'border': '#aa66ff'}},
-}
-
-
 def build_graph(data, takeover_hosts=(), max_hosts=150):
+    """Structure only (id/label/group, from/to/kind) — styling lives in static/subdomain.js."""
     domain = data['domain']
     nodes, edges, seen = [], [], set()
 
     def node(node_id, label, group):
         if node_id not in seen:
             seen.add(node_id)
-            nodes.append(dict(_STYLE[group], id=node_id, label=label, group=group))
+            nodes.append({'id': node_id, 'label': label, 'group': group})
 
-    def edge(a, b, label, color, dashes=False):
-        edges.append({'from': a, 'to': b, 'label': label, 'dashes': dashes,
-                      'color': {'color': color, 'opacity': 0.6}, 'width': 1.5,
-                      'font': {'size': 9, 'face': 'monospace'}})
+    def edge(a, b, kind):
+        edges.append({'from': a, 'to': b, 'kind': kind})
 
     root = f'd:{domain}'
     node(root, domain, 'domain')
@@ -295,17 +276,17 @@ def build_graph(data, takeover_hosts=(), max_hosts=150):
         hid = f's:{host["name"]}'
         group = 'takeover' if host['name'] in takeover_hosts else 'subdomain'
         node(hid, host['name'][: -len(domain) - 1] or host['name'], group)
-        edge(root, hid, ' ', '#00ccff')
+        edge(root, hid, 'SUB')
         for c in host['cname'][:1]:
             node(f'c:{c}', c, 'cname')
-            edge(hid, f'c:{c}', 'CNAME', '#888888', True)
+            edge(hid, f'c:{c}', 'CNAME')
         for ip in host['a'][:3]:
             node(f'ip:{ip}', ip, 'ip')
-            edge(hid, f'ip:{ip}', 'A', '#ff8800')
+            edge(hid, f'ip:{ip}', 'A')
     for mx in data.get('mx_records', []):
         node(f'mx:{mx["host"]}', mx['host'], 'mx')
-        edge(root, f'mx:{mx["host"]}', f'MX {mx["priority"]}', '#ff4444', True)
+        edge(root, f'mx:{mx["host"]}', f'MX {mx["priority"]}')
     for ns in data.get('ns_records', []):
         node(f'ns:{ns}', ns, 'ns')
-        edge(root, f'ns:{ns}', 'NS', '#aa66ff', True)
+        edge(root, f'ns:{ns}', 'NS')
     return {'nodes': nodes, 'edges': edges}
