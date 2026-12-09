@@ -58,6 +58,14 @@ services:
   worker:
     build: .
     command: ["rq", "worker", "--url", "redis://redis:6379/0", "motoku"]
+    # The image's healthcheck probes the web server, which the worker does not run.
+    # Healthy = this container's RQ worker is registered (heartbeating) in Redis.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, socket, sys, redis; from rq import Worker; r = redis.Redis.from_url(os.environ['MOTOKU_REDIS_URL']); sys.exit(0 if any(w.hostname == socket.gethostname() for w in Worker.all(connection=r)) else 1)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
     environment:
       MOTOKU_DB_PATH: /app/data/motoku.db
       MOTOKU_REDIS_URL: redis://redis:6379/0
