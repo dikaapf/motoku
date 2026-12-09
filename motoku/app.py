@@ -75,6 +75,8 @@ app.jinja_env.globals.update(tool_catalog=tool_catalog)
 
 from routes import api as api_routes  # noqa: E402
 from routes import apk as apk_routes  # noqa: E402
+from routes import apk_convert as apk_convert_routes  # noqa: E402
+from routes import apk_download as apk_download_routes  # noqa: E402
 from routes import cases as case_routes  # noqa: E402
 from routes import settings as settings_routes  # noqa: E402
 from routes import watch as watch_routes  # noqa: E402
@@ -84,12 +86,14 @@ app.register_blueprint(watch_routes.bp)
 app.register_blueprint(settings_routes.bp)
 app.register_blueprint(api_routes.bp)
 app.register_blueprint(apk_routes.bp)
+app.register_blueprint(apk_download_routes.bp)
+app.register_blueprint(apk_convert_routes.bp)
 
 
 @app.before_request
 def apk_upload_limit():
     # Registered before the CSRF check, which is the first code to parse the form.
-    if request.endpoint == 'apk.index' and request.method == 'POST':
+    if request.endpoint in ('apk.index', 'apk_convert.index') and request.method == 'POST':
         request.max_content_length = apk_tool.max_upload_bytes()
 
 # Endpoints that cannot carry a session CSRF token (public tracking beacon).
@@ -607,6 +611,9 @@ def too_large(_e):
     if request.endpoint == 'apk.index':
         return apk_routes._render(error='File terlalu besar (maks %d MB)' % (apk_tool.max_upload_bytes() // 1048576),
                                   status=413)
+    if request.endpoint == 'apk_convert.index':
+        return apk_convert_routes._render(
+            error='File terlalu besar (maks %d MB)' % (apk_tool.max_upload_bytes() // 1048576), status=413)
     return render_template('image.html', report=None, ocr_available=bool(image_tool.ocr_backend()),
                            error='File terlalu besar (maks %d MB)' % (app.config['MAX_CONTENT_LENGTH'] // 1048576)), 413
 

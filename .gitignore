@@ -35,3 +35,6 @@ motoku/data/attachments/
 # FlatScan engine built by scripts/build_flatscan.sh
 motoku/bin/
 motoku/data/apk/
+motoku/data/apk_downloads/
+motoku/data/apk_convert/
+motoku/data/apk_signing/

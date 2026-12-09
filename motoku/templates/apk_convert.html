@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% from "_macros.html" import job_progress, copy_btn %}
+{% block title %}APK Converter{% endblock %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2><i class="bi bi-arrow-left-right text-info"></i> APK Converter</h2>
+        <p class="text-secondary">Ubah bundle <code>.xapk</code>, <code>.apks</code>, <code>.apkm</code> (atau ZIP berisi split APK) menjadi APK yang bisa diinstal — lalu unduh atau teruskan ke <a href="{{ url_for('apk.index') }}" class="text-danger">APK Scanner</a>.</p>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-4 mb-3">
+        <div class="card border-info">
+            <div class="card-body">
+                <form method="POST" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label for="bundle" class="form-label">File bundle</label>
+                        <input type="file" class="form-control" id="bundle" name="bundle" required
+                               accept=".xapk,.apks,.apkm,.zip">
+                        <div class="form-text">Maks {{ max_mb }} MB · XAPK, APKS, APKM, ZIP</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Mode</label>
+                        {% set chosen = request.form.get('mode', 'merge' if engine.merge else 'extract') %}
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="mode" id="mode-merge" value="merge"
+                                   {% if chosen == 'merge' %}checked{% endif %} {% if not engine.merge %}disabled{% endif %}>
+                            <label class="form-check-label" for="mode-merge">
+                                <strong>Merge + tanda tangan ulang</strong>{% if not engine.merge %} <span class="badge bg-secondary">tidak tersedia</span>{% endif %}
+                                <div class="small text-secondary">Satu APK universal yang bisa langsung diinstal. Signature berubah.</div>
+                            </label>
+                        </div>
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="radio" name="mode" id="mode-extract" value="extract"
+                                   {% if chosen == 'extract' %}checked{% endif %}>
+                            <label class="form-check-label" for="mode-extract">
+                                <strong>Ekstrak</strong>
+                                <div class="small text-secondary">Base + split + OBB sebagai file terpisah. Signature asli utuh (cocok untuk forensik).</div>
+                            </label>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-info w-100"><i class="bi bi-arrow-repeat"></i> Konversi</button>
+                </form>
+            </div>
+            <div class="card-footer small d-flex flex-wrap gap-2 justify-content-between">
+                <span><i class="bi bi-cpu {{ 'text-success' if engine.merge else 'text-warning' }}"></i> APKEditor {{ engine.apkeditor or 'belum terpasang' }}</span>
+                <span class="badge bg-{{ 'success' if engine.java else 'secondary' }}">Java {{ 'ada' if engine.java else 'tidak ada' }}</span>
+            </div>
+        </div>
+
+        <div class="card border-warning mt-3">
+            <div class="card-body py-2 small">
+                <i class="bi bi-exclamation-triangle text-warning"></i>
+                Hasil <strong>merge</strong> ditandatangani ulang dengan kunci milik server ini, sehingga <strong>tidak bisa meng-update</strong> aplikasi yang terinstal dari Play Store (hapus dulu versi lama). Play Protect bisa memberi peringatan.
+                File <strong>OBB</strong> disalin ke <code>Android/obb/&lt;package&gt;/</code> secara manual.
+                {% if fingerprint %}<div class="mt-1 text-secondary">Sertifikat server (SHA-256): <code class="text-break">{{ fingerprint }}</code></div>{% endif %}
+            </div>
+        </div>
+
+        {% if recent %}
+        <div class="card border-secondary mt-3">
+            <div class="card-header py-1"><small><i class="bi bi-clock-history"></i> Konversi terakhir</small></div>
+            <ul class="list-group list-group-flush small">
+                {% for j in recent %}
+                <li class="list-group-item bg-transparent d-flex justify-content-between align-items-center">
+                    <a class="text-truncate me-2 text-light" href="{{ url_for('apk_convert.index', job=j.id) }}">{{ j.target }}</a>
+                    <span class="badge bg-{{ {'finished': 'success', 'failed': 'danger'}.get(j.status, 'info text-dark') }}">{{ j.status }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-lg-8">
+        {{ job_progress(job) }}
+        {% if error %}
+        <div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> {{ error }}</div>
+        {% endif %}
+
+        {% if data %}
+        <div class="card border-info mb-3">
+            <div class="card-header d-flex flex-wrap justify-content-between gap-2">
+                <span><i class="bi bi-box-seam text-info"></i>
+                    {% if data.app_name %}<strong>{{ data.app_name }}</strong> {% endif %}
+                    {% if data.package %}<code>{{ data.package }}</code>{% else %}<code>{{ data.input }}</code>{% endif %}
+                    {% if data.version %}<span class="badge bg-secondary">v{{ data.version }}</span>{% endif %}</span>
+                <span>
+                    <span class="badge bg-dark border border-secondary">{{ data.format }}</span>
+                    <span class="badge bg-secondary">{{ data.split_count }} split</span>
+                    {% if data.obb_count %}<span class="badge bg-warning text-dark">{{ data.obb_count }} OBB</span>{% endif %}
+                    <span class="badge bg-info text-dark">{{ data.mode_label }}</span>
+                </span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-dark table-sm align-middle mb-0 apk-table">
+                    <thead><tr><th>File</th><th class="text-end">Ukuran</th><th>SHA-256</th><th class="text-end">Aksi</th></tr></thead>
+                    <tbody>
+                    {% for f in data.files %}
+                    <tr>
+                        <td><code class="text-break">{{ f.name }}</code>
+                            <span class="badge ms-1 bg-{{ {'merged': 'success', 'base': 'primary', 'split': 'secondary', 'obb': 'warning text-dark'}[f.kind] }}">{{ {'merged': 'APK hasil merge', 'base': 'base', 'split': 'split', 'obb': 'OBB'}[f.kind] }}</span></td>
+                        <td class="text-end text-nowrap">{{ f.size|filesizeformat }}</td>
+                        <td class="text-nowrap"><small><code>{{ f.sha256[:16] }}…</code>{{ copy_btn(f.sha256) }}</small></td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-outline-info" href="{{ url_for('apk_convert.file', convert_id=data.convert_id, name=f.name) }}"><i class="bi bi-download"></i> Unduh</a>
+                            {% if f.name == data.primary %}
+                            <form method="POST" action="{{ url_for('apk_convert.scan', convert_id=data.convert_id) }}" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="file" value="{{ f.name }}">
+                                <button type="submit" class="btn btn-sm btn-danger" {% if not scanner.available %}disabled title="FlatScan belum terpasang"{% endif %}><i class="bi bi-shield-shaded"></i> Scan</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if data.mode == 'merge' %}
+            <div class="card-footer small">
+                <i class="bi bi-patch-check text-success"></i> Ditandatangani ulang · skema {{ data.signature_schemes|join(', ') or '—' }}
+                {% if data.signer_sha256 %}· sertifikat <code>{{ data.signer_sha256[:16] }}…</code>{% endif %}
+            </div>
+            {% elif data.split_count %}
+            <div class="card-footer small text-warning">Base APK saja mungkin tidak bisa diinstal tanpa split-nya — pakai mode merge atau installer split (SAI / <code>adb install-multiple</code>).</div>
+            {% endif %}
+        </div>
+        {% if data.log %}
+        <details class="mb-3"><summary class="small text-secondary">Log APKEditor / apksigner</summary>
+            <pre class="job-log small mt-2">{{ data.log|join('\n') }}</pre></details>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

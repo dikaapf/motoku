@@ -1,5 +1,5 @@
 # ── FlatScan engine for the APK Scanner (pure Go, no module dependencies) ──
-FROM golang:1.25-bookworm AS flatscan
+FROM golang:1.25-trixie AS flatscan
 ARG FLATSCAN_REPO=https://github.com/dikaapf/FlatScan.git
 ARG FLATSCAN_REF=add378f3536de98b2b90c20113e27a87298284aa
 WORKDIR /src
@@ -8,6 +8,12 @@ COPY scripts/patch_flatscan.sh /usr/local/bin/patch_flatscan.sh
 RUN patch_flatscan.sh /src
 RUN cd "source go" && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/flatscan . \
     && /out/flatscan --version
+# apkeep for the APK Downloader (pinned release, SHA-256 verified)
+COPY scripts/install_apkeep.sh /usr/local/bin/install_apkeep.sh
+RUN install_apkeep.sh /out/apkeep
+# APKEditor + apksigner jars for the APK Converter (pinned / apt-signed)
+COPY scripts/install_apk_converter.sh /usr/local/bin/install_apk_converter.sh
+RUN apt-get update && install_apk_converter.sh /out/apk-converter && rm -rf /var/lib/apt/lists/*
 
 FROM python:3.13-slim
 
@@ -30,9 +36,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         tesseract-ocr \
         tesseract-ocr-ind \
         fonts-liberation \
+        openjdk-21-jre-headless \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=flatscan /out/flatscan /usr/local/bin/flatscan
+COPY --from=flatscan /out/apkeep /usr/local/bin/apkeep
+COPY --from=flatscan /out/apk-converter /usr/local/share/apk-converter
 COPY --from=flatscan /src/plugins/android-risk.rule /usr/local/share/flatscan/android-risk.rule
 
 COPY requirements.txt .

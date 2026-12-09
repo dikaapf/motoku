@@ -74,20 +74,39 @@ def _report_dir(report_id):
     return os.path.join(WORK_DIR, report_id)
 
 
-def save_upload(upload):
-    """Validate and store an uploaded APK/DEX. Returns ``(report_id, filename)``."""
-    filename = secure_filename(upload.filename or '') or 'sample.apk'
+def _check_sample(filename, head):
+    filename = secure_filename(filename or '') or 'sample.apk'
     if not filename.lower().endswith(ALLOWED_EXT):
         raise ValueError('Hanya file .apk atau .dex yang didukung')
-    head = upload.stream.read(4)
-    upload.stream.seek(0)
     if not (head.startswith(b'PK\x03\x04') or head.startswith(b'dex\n')):
         raise ValueError('File bukan APK (ZIP) atau DEX yang valid')
+    return filename
 
+
+def _new_report_dir():
     report_id = uuid.uuid4().hex
     directory = _report_dir(report_id)
     os.makedirs(directory, exist_ok=True)
+    return report_id, directory
+
+
+def save_upload(upload):
+    """Validate and store an uploaded APK/DEX. Returns ``(report_id, filename)``."""
+    head = upload.stream.read(4)
+    upload.stream.seek(0)
+    filename = _check_sample(upload.filename, head)
+    report_id, directory = _new_report_dir()
     upload.save(os.path.join(directory, filename))
+    return report_id, filename
+
+
+def import_file(path, filename):
+    """Copy an APK/DEX already on disk (e.g. from the APK Downloader) in for scanning."""
+    with open(path, 'rb') as fh:
+        head = fh.read(4)
+    filename = _check_sample(filename, head)
+    report_id, directory = _new_report_dir()
+    shutil.copyfile(path, os.path.join(directory, filename))
     return report_id, filename
 
 

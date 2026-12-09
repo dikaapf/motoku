@@ -2,6 +2,8 @@
 
 from services import jobs, recon
 from tools import (
+    apk_convert,
+    apk_download,
     apk_tool,
     cloud_tool,
     portscan_tool,
@@ -39,6 +41,22 @@ def apk_job(ctx, report_id, filename):
     ctx.progress(10, f'Analisa statis {filename} dengan FlatScan')
     result = apk_tool.scan(report_id, filename)
     ctx.log(f'Skor risiko {result.get("risk_score")} — {result.get("verdict")}')
+    return result
+
+
+@jobs.handler('apk_convert', 'APK converter')
+def apk_convert_job(ctx, convert_id, filename, mode):
+    ctx.progress(10, f'{apk_convert.MODES[mode]}: {filename}')
+    result = apk_convert.convert(convert_id, filename, mode)
+    ctx.log(f'{len(result["files"])} file dihasilkan')
+    return result
+
+
+@jobs.handler('apk_download', 'APK downloader')
+def apk_download_job(ctx, download_id, target):
+    ctx.progress(10, f'Unduh {apk_download.label(target)} dari {apk_download.SOURCES[target["source"]]}')
+    result = apk_download.download(download_id, target)
+    ctx.log(f'{len(result["files"])} file terunduh')
     return result
 
 

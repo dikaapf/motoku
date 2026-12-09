@@ -60,6 +60,10 @@ CATEGORIES = [
          'Bucket S3/GCS/Azure publik + kebocoran kredensial di GitHub', 's3 bucket github secret'),
         ('apk.index', 'APK Scanner', 'bi-android2', 'danger',
          'Analisa statis APK Android (FlatScan): permission, komponen, IOC, MITRE', 'android malware apk dex flatscan'),
+        ('apk_download.index', 'APK Downloader', 'bi-cloud-arrow-down-fill', 'success',
+         'Unduh APK dari APKPure, Google Play, atau URL langsung — lalu scan', 'download unduh apk apkpure google play'),
+        ('apk_convert.index', 'APK Converter', 'bi-arrow-left-right', 'info',
+         'Konversi XAPK/APKS/APKM ke APK: ekstrak split atau merge jadi satu APK', 'xapk apks apkm split merge convert konversi'),
     ]),
     ('media', 'Media & lokasi', [
         ('image', 'Image Forensics', 'bi-image-fill', 'info', 'EXIF/GPS, metadata, hash, OCR, reverse image search',
