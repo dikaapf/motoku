@@ -64,6 +64,9 @@ CATEGORIES = [
          'Unduh APK dari APKPure, Google Play, atau URL langsung — lalu scan', 'download unduh apk apkpure google play'),
         ('apk_convert.index', 'APK Converter', 'bi-arrow-left-right', 'info',
          'Konversi XAPK/APKS/APKM ke APK: ekstrak split atau merge jadi satu APK', 'xapk apks apkm split merge convert konversi'),
+        ('apk_decompile.index', 'APK Decompiler', 'bi-file-earmark-code-fill', 'warning',
+         'Decompile APK/DEX ke kode Java + resource (jadx) dan jelajahi di browser',
+         'decompile jadx java smali source kode reverse engineering manifest'),
     ]),
     ('media', 'Media & lokasi', [
         ('image', 'Image Forensics', 'bi-image-fill', 'info', 'EXIF/GPS, metadata, hash, OCR, reverse image search',

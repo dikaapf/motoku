@@ -113,6 +113,15 @@
                                 <button type="submit" class="btn btn-sm btn-danger" {% if not scanner.available %}disabled title="FlatScan belum terpasang"{% endif %}><i class="bi bi-shield-shaded"></i> Scan</button>
                             </form>
                             {% endif %}
+                            {% if f.kind != 'obb' and decompiler.available %}
+                            <form method="POST" action="{{ url_for('apk_decompile.import_from') }}" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="source" value="convert">
+                                <input type="hidden" name="id" value="{{ data.convert_id }}">
+                                <input type="hidden" name="file" value="{{ f.name }}">
+                                <button type="submit" class="btn btn-sm btn-warning" title="Decompile dengan jadx"><i class="bi bi-file-earmark-code"></i></button>
+                            </form>
+                            {% endif %}
                         </td>
                     </tr>
                     {% endfor %}

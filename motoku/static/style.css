@@ -778,3 +778,110 @@ kbd {
     color: inherit;
     white-space: nowrap;
 }
+
+/* ── APK Decompiler viewer ── */
+.dc-card {
+    --dc-bg: #0d1117;
+    --dc-side: #10161f;
+    --dc-border: rgba(148, 163, 184, 0.16);
+    --dc-muted: #8b98a9;
+    --dc-accent: #fbbf24;
+    display: grid;
+    grid-template-columns: minmax(240px, 320px) 1fr;
+    height: 72vh;
+    min-height: 520px;
+    border: 1px solid var(--dc-border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--dc-bg);
+}
+.dc-side { display: flex; flex-direction: column; min-height: 0; background: var(--dc-side); border-right: 1px solid var(--dc-border); }
+.dc-search { padding: 10px; border-bottom: 1px solid var(--dc-border); }
+.dc-scope { max-width: 104px; }
+.dc-pkgs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.dc-pkg {
+    font: 11px/1.4 var(--bs-font-monospace);
+    color: var(--dc-muted);
+    background: rgba(251, 191, 36, 0.06);
+    border: 1px solid rgba(251, 191, 36, 0.2);
+    border-radius: 999px;
+    padding: 1px 8px;
+}
+.dc-pkg:hover { color: var(--dc-accent); border-color: var(--dc-accent); }
+.dc-tree, .dc-results { flex: 1; overflow: auto; padding: 4px 0 12px; }
+.dc-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 3px 10px 3px 8px;
+    border: 0;
+    background: none;
+    color: #d6dde6;
+    font-size: 13px;
+    text-align: left;
+    white-space: nowrap;
+}
+.dc-row:hover { background: rgba(148, 163, 184, 0.08); }
+.dc-row.active { background: rgba(251, 191, 36, 0.14); color: #fff; box-shadow: inset 2px 0 0 var(--dc-accent); }
+.dc-caret { width: 12px; flex: none; font-size: 10px; color: var(--dc-muted); }
+.dc-name { overflow: hidden; text-overflow: ellipsis; }
+.dc-size { margin-left: auto; padding-left: 8px; font-size: 11px; color: var(--dc-muted); }
+.dc-loading, .dc-error { padding: 6px 14px; font-size: 12px; color: var(--dc-muted); }
+.dc-error { color: #f87171; }
+.dc-results-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 12px 8px; font-size: 12px; color: var(--dc-muted); }
+.dc-hit-file { padding: 8px 12px 2px; font: 11px var(--bs-font-monospace); color: var(--dc-accent); word-break: break-all; }
+.dc-hit {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+    padding: 2px 12px;
+    border: 0;
+    background: none;
+    color: #cbd5e1;
+    font: 12px/1.5 var(--bs-font-monospace);
+    text-align: left;
+}
+.dc-hit:hover { background: rgba(148, 163, 184, 0.1); }
+.dc-hit-line { flex: none; min-width: 36px; color: var(--dc-muted); text-align: right; }
+.dc-hit-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dc-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.dc-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--dc-border);
+    background: rgba(17, 24, 33, 0.9);
+}
+.dc-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--bs-font-monospace); color: #e2e8f0; direction: rtl; text-align: left; }
+.dc-meta { font-size: 11px; color: var(--dc-muted); white-space: nowrap; }
+.dc-view { flex: 1; overflow: auto; position: relative; }
+.dc-scroll { display: flex; position: relative; min-width: max-content; }
+.dc-gutter, .dc-code {
+    margin: 0;
+    padding: 12px 0;
+    font: 12.5px/19px var(--bs-font-monospace);
+    overflow: visible;
+}
+.dc-gutter {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    padding: 12px 10px 12px 14px;
+    color: #4b5563;
+    text-align: right;
+    user-select: none;
+    background: var(--dc-bg);
+    border-right: 1px solid var(--dc-border);
+}
+.dc-code { padding-left: 14px; padding-right: 24px; }
+.dc-code code.hljs { padding: 0; background: transparent; font: inherit; }
+.dc-mark { position: absolute; left: 0; right: 0; background: rgba(251, 191, 36, 0.16); box-shadow: inset 3px 0 0 var(--dc-accent); pointer-events: none; }
+.dc-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; height: 100%; color: var(--dc-muted); font-size: 13px; }
+.dc-empty .bi { font-size: 2.4rem; opacity: 0.5; }
+@media (max-width: 991px) {
+    .dc-card { grid-template-columns: 1fr; grid-template-rows: 280px 1fr; height: auto; }
+    .dc-main { min-height: 480px; }
+    .dc-side { border-right: 0; border-bottom: 1px solid var(--dc-border); }
+}

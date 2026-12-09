@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% from "_macros.html" import job_progress %}
+{% block title %}APK Decompiler{% endblock %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2><i class="bi bi-file-earmark-code-fill text-warning"></i> APK Decompiler</h2>
+        <p class="text-secondary">Decompile APK/DEX ke kode Java dan resource yang bisa dibaca (<code>AndroidManifest.xml</code>, <code>res/</code>, <code>assets/</code>) dengan <a href="https://github.com/skylot/jadx" target="_blank" rel="noopener" class="text-warning">jadx</a> — lalu jelajahi, cari, dan unduh hasilnya langsung di browser.</p>
+    </div>
+</div>
+
+{% if not data %}
+<div class="row">
+    <div class="col-lg-4 mb-3">
+        <div class="card border-warning">
+            <div class="card-body">
+                <form method="POST" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label for="sample" class="form-label">File APK / DEX</label>
+                        <input type="file" class="form-control" id="sample" name="sample" required
+                               accept=".apk,.dex,.jar,.aar,.xapk,.apks">
+                        <div class="form-text">Maks {{ max_mb }} MB · APK, DEX, JAR, AAR, XAPK, APKS</div>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="deobf" value="1" id="deobf">
+                        <label class="form-check-label" for="deobf">Deobfuscation
+                            <div class="small text-secondary">Ganti nama kelas/method pendek hasil ProGuard/R8 (a, b, c…) agar lebih mudah dibaca.</div></label>
+                    </div>
+                    <button type="submit" class="btn btn-warning w-100" {% if not engine.available %}disabled{% endif %}><i class="bi bi-gear-wide-connected"></i> Decompile</button>
+                </form>
+            </div>
+            <div class="card-footer small d-flex flex-wrap gap-2 justify-content-between">
+                <span><i class="bi bi-cpu {{ 'text-success' if engine.available else 'text-warning' }}"></i> jadx {{ engine.version or 'belum terpasang' }}</span>
+                <span class="badge bg-{{ 'success' if engine.java else 'secondary' }}">Java {{ 'ada' if engine.java else 'tidak ada' }}</span>
+            </div>
+        </div>
+        <div class="card border-secondary mt-3">
+            <div class="card-body py-2 small text-secondary">
+                <i class="bi bi-info-circle"></i> Hasil decompile adalah rekonstruksi — tidak selalu identik dengan kode asli, dan bagian yang gagal ditandai komentar <code>/* JADX WARNING */</code>. Kode sampel tidak pernah dijalankan; hanya ditampilkan sebagai teks.
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        {{ job_progress(job) }}
+        {% if error %}
+        <div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> {{ error }}</div>
+        {% endif %}
+        {% if recent %}
+        <div class="card border-secondary">
+            <div class="card-header py-1"><small><i class="bi bi-clock-history"></i> Decompile terakhir</small></div>
+            <ul class="list-group list-group-flush small">
+                {% for j in recent %}
+                <li class="list-group-item bg-transparent d-flex justify-content-between align-items-center">
+                    <a class="text-truncate me-2 text-light" href="{{ url_for('apk_decompile.index', job=j.id) }}">{{ j.target }}</a>
+                    <span class="badge bg-{{ {'finished': 'success', 'failed': 'danger'}.get(j.status, 'info text-dark') }}">{{ j.status }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% else %}
+{% set m = data.manifest or {} %}
+<div class="card border-warning mb-3">
+    <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+        <span class="me-2"><i class="bi bi-android2 text-success"></i>
+            {% if m.package %}<code>{{ m.package }}</code>{% else %}<code>{{ data.file_name }}</code>{% endif %}
+            {% if m.version_name %}<span class="badge bg-secondary">v{{ m.version_name }}</span>{% endif %}</span>
+        <span class="badge bg-dark border border-secondary">{{ data.source_files }} file sumber</span>
+        <span class="badge bg-dark border border-secondary">{{ data.resource_files }} resource</span>
+        {% if m.permissions is not none and m.package %}<span class="badge bg-dark border border-secondary">{{ m.permissions }} permission · {{ m.activities }} activity · {{ m.services }} service · {{ m.receivers }} receiver</span>{% endif %}
+        {% if data.errors %}<span class="badge bg-warning text-dark" title="Method yang gagal didecompile sempurna">{{ data.errors }} error jadx</span>{% endif %}
+        {% if data.deobf %}<span class="badge bg-info text-dark">deobfuscated</span>{% endif %}
+        <span class="badge bg-secondary">{{ data.seconds }} dtk</span>
+        <span class="ms-auto d-flex gap-2">
+            <a class="btn btn-sm btn-outline-warning" href="{{ url_for('apk_decompile.export', decompile_id=data.decompile_id) }}"><i class="bi bi-file-zip"></i> Unduh semua (ZIP)</a>
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('apk_decompile.index') }}"><i class="bi bi-plus-lg"></i> Baru</a>
+        </span>
+    </div>
+</div>
+
+<div class="dc-card" id="decompiler" data-id="{{ data.decompile_id }}"
+     data-base="{{ url_for('apk_decompile.index') }}/{{ data.decompile_id }}"
+     data-open="{{ 'resources/AndroidManifest.xml' if m.package else '' }}">
+    <div class="dc-side">
+        <form class="dc-search" id="dc-search-form">
+            <div class="input-group input-group-sm">
+                <input type="search" class="form-control" id="dc-q" placeholder="Cari teks (min. 3 karakter)…" minlength="3" maxlength="200">
+                <select class="form-select dc-scope" id="dc-scope" title="Lingkup pencarian">
+                    <option value="">Semua</option><option value="sources">sources</option><option value="resources">resources</option>
+                </select>
+                <button class="btn btn-warning" type="submit" title="Cari"><i class="bi bi-search"></i></button>
+            </div>
+            {% if data.packages %}
+            <div class="dc-pkgs">
+                {% for name, count in data.packages[:8] %}<button type="button" class="dc-pkg" data-path="sources/{{ name|replace('.', '/') }}" title="{{ count }} file">{{ name }}</button>{% endfor %}
+            </div>
+            {% endif %}
+        </form>
+        <div class="dc-results d-none" id="dc-results"></div>
+        <div class="dc-tree" id="dc-tree" role="tree"></div>
+    </div>
+    <div class="dc-main">
+        <div class="dc-bar">
+            <span class="dc-path" id="dc-path">Pilih file di panel kiri</span>
+            <span class="dc-meta" id="dc-meta"></span>
+            <button class="btn btn-sm btn-outline-secondary d-none" id="dc-copy" title="Salin isi file"><i class="bi bi-clipboard"></i></button>
+            <a class="btn btn-sm btn-outline-secondary d-none" id="dc-raw" title="Unduh file ini"><i class="bi bi-download"></i></a>
+        </div>
+        <div class="dc-view" id="dc-view">
+            <div class="dc-empty"><i class="bi bi-file-earmark-code"></i><div>Buka <code>resources/AndroidManifest.xml</code> atau telusuri <code>sources/</code></div></div>
+        </div>
+    </div>
+</div>
+{% if data.log %}
+<details class="mt-3"><summary class="small text-secondary">Log error jadx ({{ data.log|length }} baris terakhir)</summary>
+    <pre class="job-log small mt-2">{{ data.log|join('\n') }}</pre></details>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if data %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
+<script src="{{ url_for('static', filename='apk_decompile.js') }}"></script>
+{% endif %}
+{% endblock %}

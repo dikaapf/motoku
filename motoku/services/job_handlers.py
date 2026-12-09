@@ -3,6 +3,7 @@
 from services import jobs, recon
 from tools import (
     apk_convert,
+    apk_decompile,
     apk_download,
     apk_tool,
     cloud_tool,
@@ -41,6 +42,14 @@ def apk_job(ctx, report_id, filename):
     ctx.progress(10, f'Analisa statis {filename} dengan FlatScan')
     result = apk_tool.scan(report_id, filename)
     ctx.log(f'Skor risiko {result.get("risk_score")} — {result.get("verdict")}')
+    return result
+
+
+@jobs.handler('apk_decompile', 'APK decompiler (jadx)')
+def apk_decompile_job(ctx, decompile_id, filename, deobf=False):
+    ctx.progress(10, f'Decompile {filename} dengan jadx' + (' (deobfuscation)' if deobf else ''))
+    result = apk_decompile.decompile(decompile_id, filename, deobf)
+    ctx.log(f'{result["source_files"]} file sumber, {result["resource_files"]} resource, {result["errors"]} error')
     return result
 
 

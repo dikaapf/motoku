@@ -2,7 +2,7 @@ from flask import Blueprint, abort, redirect, render_template, request, send_fil
 
 import db
 from services import jobs
-from tools import apk_convert, apk_download, apk_tool
+from tools import apk_convert, apk_decompile, apk_download, apk_tool
 
 bp = Blueprint('apk_download', __name__)
 
@@ -10,7 +10,7 @@ bp = Blueprint('apk_download', __name__)
 def _render(job=None, data=None, error=None, status=200):
     return render_template('apk_download.html', job=job, data=data, error=error,
                            engine=apk_download.engine_status(), scanner=apk_tool.engine_status(),
-                           converter=apk_convert.engine_status(),
+                           converter=apk_convert.engine_status(), decompiler=apk_decompile.engine_status(),
                            sources=apk_download.SOURCES, recent=db.list_jobs('apk_download', limit=8),
                            max_mb=apk_tool.max_upload_bytes() // 1048576), status
 
