@@ -1,3 +1,12 @@
+# ── FlatScan engine for the APK Scanner (pure Go, no module dependencies) ──
+FROM golang:1.25-bookworm AS flatscan
+ARG FLATSCAN_REPO=https://github.com/dikaapf/FlatScan.git
+ARG FLATSCAN_REF=add378f3536de98b2b90c20113e27a87298284aa
+WORKDIR /src
+RUN git init -q && git fetch -q --depth 1 "$FLATSCAN_REPO" "$FLATSCAN_REF" && git checkout -q FETCH_HEAD
+RUN cd "source go" && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/flatscan . \
+    && /out/flatscan --version
+
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -20,6 +29,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         tesseract-ocr-ind \
         fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
+
+COPY --from=flatscan /out/flatscan /usr/local/bin/flatscan
+COPY --from=flatscan /src/plugins/android-risk.rule /usr/local/share/flatscan/android-risk.rule
 
 COPY requirements.txt .
 RUN pip install --upgrade pip && pip install -r requirements.txt

@@ -707,3 +707,74 @@ kbd {
         animation: none;
     }
 }
+
+/* ── APK scanner ── */
+.apk-hero {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+}
+
+.apk-score {
+    --ring: #34d399;
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    align-content: center;
+    width: 104px;
+    height: 104px;
+    border-radius: 50%;
+    background: conic-gradient(var(--ring) calc(var(--score) * 1%), rgba(255, 255, 255, 0.08) 0);
+    box-shadow: 0 0 24px -6px var(--ring);
+}
+
+.apk-score::before {
+    content: "";
+    position: absolute;
+    inset: 9px;
+    border-radius: 50%;
+    background: #0f151d;
+}
+
+.apk-score-suspicious {
+    --ring: #fbbf24;
+}
+
+.apk-score-malicious {
+    --ring: #f43f5e;
+}
+
+.apk-score-value,
+.apk-score-label {
+    position: relative;
+    line-height: 1;
+}
+
+.apk-score-value {
+    color: var(--ring);
+    font-size: 2rem;
+    font-weight: 700;
+}
+
+.apk-score-label {
+    color: #8b98a9;
+    font-size: 0.72rem;
+}
+
+.min-w-0 {
+    min-width: 0;
+}
+
+@media (max-width: 575.98px) {
+    .apk-hero {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
+
+.apk-table td:first-child {
+    width: 1%;
+    color: inherit;
+    white-space: nowrap;
+}

@@ -1,7 +1,15 @@
 """Job handler registrations. Imported by the app and by RQ workers."""
 
 from services import jobs, recon
-from tools import cloud_tool, portscan_tool, subdomain_tool, takeover_tool, typosquat, wmn_tool
+from tools import (
+    apk_tool,
+    cloud_tool,
+    portscan_tool,
+    subdomain_tool,
+    takeover_tool,
+    typosquat,
+    wmn_tool,
+)
 
 
 @jobs.handler('recon', 'Recon domain lengkap')
@@ -24,6 +32,14 @@ def subdomain_job(ctx, domain, takeover=True):
     vulnerable = {f['host'] for f in (data['takeover'] or {}).get('findings', [])}
     data['graph'] = subdomain_tool.build_graph(data, vulnerable)
     return data
+
+
+@jobs.handler('apk', 'APK scanner (FlatScan)')
+def apk_job(ctx, report_id, filename):
+    ctx.progress(10, f'Analisa statis {filename} dengan FlatScan')
+    result = apk_tool.scan(report_id, filename)
+    ctx.log(f'Skor risiko {result.get("risk_score")} — {result.get("verdict")}')
+    return result
 
 
 @jobs.handler('portscan', 'Port scan')

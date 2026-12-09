@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+{% from "_macros.html" import result_data, result_card, job_progress, copy_btn, verdict_badge %}
+{% set sev_color = {'Critical': 'danger', 'High': 'danger', 'Medium': 'warning text-dark', 'Low': 'info text-dark', 'Info': 'secondary'} %}
+{% block title %}APK Scanner{% endblock %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2><i class="bi bi-android2 text-danger"></i> APK Scanner</h2>
+        <p class="text-secondary">Analisa statis APK/DEX Android dengan engine FlatScan: manifest, permission berisiko, komponen ter-export, API &amp; string DEX, IOC, rule Android, dan pemetaan MITRE ATT&amp;CK.</p>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-4 mb-3">
+        <div class="card border-danger">
+            <div class="card-body">
+                <form method="POST" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label for="apk" class="form-label">File APK / DEX</label>
+                        <input type="file" class="form-control" id="apk" name="apk" accept=".apk,.dex" required>
+                        <div class="form-text">Maksimal {{ max_mb }} MB.</div>
+                    </div>
+                    <button type="submit" class="btn btn-danger w-100" {% if not engine.available %}disabled{% endif %}>
+                        <i class="bi bi-shield-shaded"></i> Scan APK
+                    </button>
+                </form>
+            </div>
+            <div class="card-footer small d-flex justify-content-between align-items-center">
+                {% if engine.available %}
+                <span><i class="bi bi-cpu text-success"></i> FlatScan {{ engine.version or '' }}</span>
+                <span class="badge bg-{{ 'success' if engine.rules else 'secondary' }}">rule Android {{ 'aktif' if engine.rules else 'tidak ada' }}</span>
+                {% else %}
+                <span class="text-warning"><i class="bi bi-exclamation-triangle"></i> Engine FlatScan belum terpasang</span>
+                {% endif %}
+            </div>
+        </div>
+        {% if not engine.available %}
+        <div class="alert alert-warning small mt-3 mb-0">
+            Jalankan <code>scripts/build_flatscan.sh</code> (butuh Go ≥ 1.25) atau set <code>MOTOKU_FLATSCAN_PATH</code>. Image Docker sudah menyertakan FlatScan.
+        </div>
+        {% endif %}
+        <div class="card border-secondary mt-3">
+            <div class="card-body py-2 small text-secondary">
+                <i class="bi bi-info-circle"></i> Sampel <strong>tidak dieksekusi</strong>. File APK dihapus dari server setelah scan selesai; yang disimpan hanya hasil &amp; laporan.
+            </div>
+        </div>
+        {% if recent %}
+        <div class="card border-secondary mt-3">
+            <div class="card-header py-1"><small><i class="bi bi-clock-history"></i> Scan terakhir</small></div>
+            <ul class="list-group list-group-flush small">
+                {% for j in recent %}
+                <li class="list-group-item bg-transparent d-flex justify-content-between align-items-center">
+                    <a class="text-truncate me-2 text-light" href="{{ url_for('apk.index', job=j.id) }}">{{ j.target }}</a>
+                    <span class="badge bg-{{ {'finished': 'success', 'failed': 'danger'}.get(j.status, 'info text-dark') }}">{{ j.status }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-lg-8">
+        {{ job_progress(job) }}
+        {% if error %}
+        <div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> {{ error }}</div>
+        {% endif %}
+
+        {% if data %}
+        {% set apk = data.apk or {} %}
+        {% set profile = data.profile or {} %}
+        {{ result_data(data, tool='apk') }}
+
+        {% call result_card(data.file_name, 'bi-android2', 'danger', 'apk-' ~ (apk.package_name or data.file_name)) %}
+        <div class="apk-hero">
+            <div class="apk-score apk-score-{{ data.level }}" style="--score: {{ data.risk_score or 0 }}">
+                <span class="apk-score-value">{{ data.risk_score or 0 }}</span>
+                <span class="apk-score-label">/ 100</span>
+            </div>
+            <div class="flex-grow-1 min-w-0">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    {{ verdict_badge(data.level) }}
+                    <strong>{{ data.verdict }}</strong>
+                    {% if profile.confidence %}<small class="text-secondary">· keyakinan {{ profile.confidence }}{% if profile.confidence_score %} ({{ profile.confidence_score }}%){% endif %}</small>{% endif %}
+                </div>
+                {% if profile.malware_type %}
+                <div class="mb-2">{% for t in profile.malware_type %}<span class="badge bg-danger bg-opacity-25 text-danger-emphasis border border-danger-subtle me-1 mb-1">{{ t }}</span>{% endfor %}</div>
+                {% endif %}
+                <div class="small text-secondary">
+                    {{ data.file_type }} · {{ (data.size or 0)|filesizeformat }} · {{ data.duration }}
+                </div>
+                <div class="small text-break"><span class="text-secondary">SHA-256</span> <code>{{ data.hashes.sha256 }}</code>{{ copy_btn(data.hashes.sha256) }}</div>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            {% for sev in ['Critical', 'High', 'Medium', 'Low', 'Info'] %}
+            {% if data.severity_counts[sev] %}<span class="badge bg-{{ sev_color[sev] }}">{{ data.severity_counts[sev] }} {{ sev }}</span>{% endif %}
+            {% endfor %}
+            <span class="ms-auto d-flex gap-2">
+                {% if data.reports.html %}<a class="btn btn-sm btn-outline-info" target="_blank" rel="noopener" href="{{ url_for('apk.report', report_id=data.report_id, kind='html') }}"><i class="bi bi-filetype-html"></i> Laporan analis</a>{% endif %}
+                {% if data.reports.pdf %}<a class="btn btn-sm btn-outline-warning" href="{{ url_for('apk.report', report_id=data.report_id, kind='pdf') }}"><i class="bi bi-filetype-pdf"></i> PDF eksekutif</a>{% endif %}
+            </span>
+        </div>
+
+        {% if apk %}
+        <table class="table table-dark table-striped table-sm mt-3 mb-0">
+            <tbody>
+                {% if apk.package_name %}<tr><td class="fw-bold">Package</td><td><code>{{ apk.package_name }}</code>{{ copy_btn(apk.package_name) }}</td></tr>{% endif %}
+                {% if apk.version_name or apk.version_code %}<tr><td class="fw-bold">Versi</td><td>{{ apk.version_name or '-' }} <small class="text-secondary">(code {{ apk.version_code or '-' }})</small></td></tr>{% endif %}
+                {% if apk.min_sdk or apk.target_sdk %}<tr><td class="fw-bold">SDK</td><td>min {{ apk.min_sdk or '-' }} · target {{ apk.target_sdk or '-' }}</td></tr>{% endif %}
+                <tr><td class="fw-bold">Isi paket</td><td>{{ apk.file_count }} file{% if apk.manifest_format %} · manifest {{ apk.manifest_format }}{% endif %}</td></tr>
+                <tr><td class="fw-bold">Signature</td><td>{% for s in apk.signature_files or [] %}<code class="me-2">{{ s }}</code>{% else %}<span class="text-warning">tidak ada file signature</span>{% endfor %}</td></tr>
+            </tbody>
+        </table>
+        {% endif %}
+        {% endcall %}
+
+        {% if profile.key_capabilities or profile.recommended_actions or profile.business_impact %}
+        <div class="card border-secondary mb-3">
+            <div class="card-header"><i class="bi bi-clipboard2-pulse text-info"></i> Profil &amp; rekomendasi</div>
+            <div class="card-body small">
+                {% if profile.executive_assessment %}<p>{{ profile.executive_assessment }}</p>{% endif %}
+                <div class="row g-3">
+                    {% if profile.key_capabilities %}
+                    <div class="col-md-6"><h6 class="text-info">Kapabilitas</h6><ul class="mb-0">{% for c in profile.key_capabilities %}<li>{{ c }}</li>{% endfor %}</ul></div>
+                    {% endif %}
+                    {% if profile.recommended_actions %}
+                    <div class="col-md-6"><h6 class="text-success">Rekomendasi</h6><ul class="mb-0">{% for c in profile.recommended_actions %}<li>{{ c }}</li>{% endfor %}</ul></div>
+                    {% endif %}
+                    {% if profile.business_impact %}
+                    <div class="col-12"><h6 class="text-warning">Dampak</h6><ul class="mb-0">{% for c in profile.business_impact %}<li>{{ c }}</li>{% endfor %}</ul></div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if data.findings %}
+        <div class="card border-danger mb-3">
+            <div class="card-header"><i class="bi bi-exclamation-diamond text-danger"></i> Temuan ({{ data.findings|length }})</div>
+            <div class="table-responsive" style="max-height: 520px">
+                <table class="table table-dark table-sm table-hover align-middle mb-0 apk-table">
+                    <thead><tr><th>Severity</th><th>Temuan</th><th>MITRE ATT&amp;CK</th><th class="text-end">Skor</th></tr></thead>
+                    <tbody>
+                    {% for f in data.findings %}
+                    <tr>
+                        <td><span class="badge bg-{{ sev_color.get(f.severity, 'secondary') }}">{{ f.severity }}</span></td>
+                        <td>
+                            <div>{{ f.title }} <small class="text-secondary">· {{ f.category }}</small></div>
+                            {% if f.evidence %}<small class="text-secondary text-break">{{ f.evidence[:220] }}</small>{% endif %}
+                        </td>
+                        <td><small>{% if f.technique %}{{ f.technique }}{% if f.tactic %}<br><span class="text-secondary">{{ f.tactic }}</span>{% endif %}{% else %}-{% endif %}</small></td>
+                        <td class="text-end">{{ f.score }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if apk.permissions %}
+        <div class="card border-warning mb-3">
+            <div class="card-header"><i class="bi bi-key text-warning"></i> Permission ({{ apk.permissions|length }})</div>
+            <div class="table-responsive" style="max-height: 420px">
+                <table class="table table-dark table-sm table-hover align-middle mb-0 apk-table">
+                    <thead><tr><th>Permission</th><th>Kategori</th><th>Proteksi</th><th>Risiko</th></tr></thead>
+                    <tbody>
+                    {% for p in apk.permissions %}
+                    <tr>
+                        <td><code>{{ p.name|replace('android.permission.', '') }}</code></td>
+                        <td><small>{{ p.category or '-' }}</small></td>
+                        <td><small class="text-secondary">{{ p.protection or '-' }}</small></td>
+                        <td><span class="badge bg-{{ sev_color.get(p.risk, 'secondary') }}">{{ p.risk or 'Info' }}</span></td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if apk.exported_components %}
+        <div class="card border-info mb-3">
+            <div class="card-header"><i class="bi bi-box-arrow-up-right text-info"></i> Komponen ter-export ({{ apk.exported_components|length }})</div>
+            <div class="table-responsive" style="max-height: 360px">
+                <table class="table table-dark table-sm align-middle mb-0 apk-table">
+                    <thead><tr><th>Tipe</th><th>Nama</th><th>Proteksi</th></tr></thead>
+                    <tbody>
+                    {% for c in apk.exported_components %}
+                    <tr>
+                        <td><span class="badge bg-secondary">{{ c.type }}</span></td>
+                        <td><code class="text-break">{{ c.name }}</code>
+                            {% if c.intent_actions %}<br><small class="text-secondary">{{ c.intent_actions|join(', ') }}</small>{% endif %}</td>
+                        <td>{% if c.permission %}<small>{{ c.permission|replace('android.permission.', '') }}</small>{% else %}<span class="badge bg-danger">tanpa permission</span>{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        {% set iocs = data.iocs or {} %}
+        {% if iocs.urls or iocs.domains or iocs.ipv4 or iocs.emails %}
+        <div class="card border-success mb-3">
+            <div class="card-header d-flex justify-content-between">
+                <span><i class="bi bi-broadcast text-success"></i> Indikator (IOC)</span>
+                {% if iocs.suppressed_count %}<small class="text-secondary">{{ iocs.suppressed_count }} disaring sebagai benign</small>{% endif %}
+            </div>
+            <ul class="list-group list-group-flush small">
+                {% for kind, label in [('urls', 'URL'), ('domains', 'Domain'), ('ipv4', 'IP'), ('emails', 'Email')] %}
+                {% for v in (iocs[kind] or [])[:50] %}
+                <li class="list-group-item bg-transparent d-flex align-items-center gap-2">
+                    <span class="badge bg-secondary" style="min-width: 58px">{{ label }}</span>
+                    <code class="text-break flex-grow-1">{{ v }}</code>{{ copy_btn(v) }}
+                    {% if kind != 'emails' %}<a class="btn btn-sm btn-outline-danger py-0" href="{{ url_for('intel', q=v, auto=1) }}" title="Cek reputasi"><i class="bi bi-shield-exclamation"></i></a>{% endif %}
+                </li>
+                {% endfor %}
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        {% if data.rule_matches %}
+        <div class="card border-secondary mb-3">
+            <div class="card-header"><i class="bi bi-funnel text-warning"></i> Rule yang cocok ({{ data.rule_matches|length }})</div>
+            <ul class="list-group list-group-flush small">
+                {% for r in data.rule_matches %}
+                <li class="list-group-item bg-transparent">
+                    <span class="badge bg-{{ sev_color.get(r.severity, 'secondary') }}">{{ r.severity }}</span>
+                    <strong>{{ r.name }}</strong> <code class="ms-1">{{ r.rule_id }}</code>
+                    {% if r.evidence %}<div class="text-secondary">{{ r.evidence|join(' · ') }}</div>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        {% if apk.native_libraries or apk.embedded_payloads or data.dex_files %}
+        <div class="card border-secondary mb-3">
+            <div class="card-header"><i class="bi bi-file-binary"></i> Kode &amp; payload</div>
+            <div class="card-body small">
+                {% if data.dex_files %}
+                <h6>DEX</h6>
+                <ul>{% for d in data.dex_files %}<li><code>{{ d.name }}</code> v{{ d.version or '?' }} · {{ d.strings_total }} string{% if d.api_hits %} · {{ d.api_hits|length }} API sensitif{% endif %}</li>{% endfor %}</ul>
+                {% endif %}
+                {% if apk.native_libraries %}
+                <h6>Native library</h6>
+                <ul>{% for l in apk.native_libraries %}<li><code>{{ l }}</code></li>{% endfor %}</ul>
+                {% endif %}
+                {% if apk.embedded_payloads %}
+                <h6 class="text-danger">Payload tertanam</h6>
+                <ul class="mb-0">{% for l in apk.embedded_payloads %}<li><code>{{ l }}</code></li>{% endfor %}</ul>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

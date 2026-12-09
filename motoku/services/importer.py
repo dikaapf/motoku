@@ -285,6 +285,30 @@ def ex_image(b, data):
         b.finding('medium', f'Gambar {data.get("filename") or ""} memuat GPS', f'{gps["lat"]}, {gps["lng"]}', fk)
 
 
+def ex_apk(b, data):
+    hashes = data.get('hashes') or {}
+    apk = data.get('apk') or {}
+    fk = b.entity('hash', hashes.get('sha256'), label=data.get('file_name'),
+                  data={'md5': hashes.get('md5'), 'sha1': hashes.get('sha1'), 'file_type': data.get('file_type'),
+                        'package': apk.get('package_name'), 'version': apk.get('version_name'),
+                        'risk_score': data.get('risk_score'), 'verdict': data.get('verdict')},
+                  tags=['apk'])
+    if apk.get('package_name'):
+        b.rel(fk, b.entity('other', apk['package_name'], label='Android package'), 'package')
+    iocs = data.get('iocs') or {}
+    for etype, key in (('url', 'urls'), ('domain', 'domains'), ('ip', 'ipv4'), ('email', 'emails')):
+        for value in (iocs.get(key) or [])[:100]:
+            b.rel(fk, b.entity(etype, value), 'contains_ioc')
+    score = data.get('risk_score') or 0
+    if score >= 30:
+        b.finding('critical' if score >= 80 else 'high',
+                  f'APK {data.get("file_name") or ""}: {data.get("verdict")} (skor {score})',
+                  ', '.join((data.get('profile') or {}).get('malware_type') or []), fk)
+    for f in data.get('findings') or []:
+        if f.get('severity') in ('Critical', 'High'):
+            b.finding(f['severity'].lower(), f['title'], (f.get('evidence') or '')[:300], fk)
+
+
 def ex_corporate(b, data):
     for c in (data.get('results', {}).get('gleif') or {}).get('items', []):
         ok = b.entity('organization', c['name'], data={'lei': c['lei'], 'jurisdiction': c['jurisdiction'],
@@ -357,7 +381,7 @@ EXTRACTORS = {
     'web_security_page': ex_web_security, 'domain': ex_domain, 'social': ex_social,
     'username': ex_username, 'phone': ex_phone, 'geo': ex_geo, 'image': ex_image,
     'corporate': ex_corporate, 'typosquat': ex_typosquat, 'typosquat_page': ex_typosquat,
-    'cloud': ex_cloud, 'cve': ex_cve_page,
+    'cloud': ex_cloud, 'cve': ex_cve_page, 'apk': ex_apk,
 }
 
 

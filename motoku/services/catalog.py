@@ -58,6 +58,8 @@ CATEGORIES = [
          'phishing brand homograph'),
         ('cloud', 'Cloud & GitHub Leak', 'bi-cloud-haze2-fill', 'info',
          'Bucket S3/GCS/Azure publik + kebocoran kredensial di GitHub', 's3 bucket github secret'),
+        ('apk.index', 'APK Scanner', 'bi-android2', 'danger',
+         'Analisa statis APK Android (FlatScan): permission, komponen, IOC, MITRE', 'android malware apk dex flatscan'),
     ]),
     ('media', 'Media & lokasi', [
         ('image', 'Image Forensics', 'bi-image-fill', 'info', 'EXIF/GPS, metadata, hash, OCR, reverse image search',

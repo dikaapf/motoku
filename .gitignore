@@ -31,3 +31,7 @@ Thumbs.db
 .vscode/
 motoku/data/screenshots/
 motoku/data/attachments/
+
+# FlatScan engine built by scripts/build_flatscan.sh
+motoku/bin/
+motoku/data/apk/
