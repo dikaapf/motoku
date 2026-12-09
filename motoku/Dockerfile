@@ -4,6 +4,8 @@ ARG FLATSCAN_REPO=https://github.com/dikaapf/FlatScan.git
 ARG FLATSCAN_REF=add378f3536de98b2b90c20113e27a87298284aa
 WORKDIR /src
 RUN git init -q && git fetch -q --depth 1 "$FLATSCAN_REPO" "$FLATSCAN_REF" && git checkout -q FETCH_HEAD
+COPY scripts/patch_flatscan.sh /usr/local/bin/patch_flatscan.sh
+RUN patch_flatscan.sh /src
 RUN cd "source go" && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/flatscan . \
     && /out/flatscan --version
 

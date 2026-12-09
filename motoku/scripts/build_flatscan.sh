@@ -20,6 +20,7 @@ command -v go >/dev/null || { echo "go tidak ditemukan (butuh Go >= 1.25)" >&2; 
 git -C "$src" init -q
 git -C "$src" fetch -q --depth 1 "$FLATSCAN_REPO" "$FLATSCAN_REF"
 git -C "$src" checkout -q FETCH_HEAD
+"$root/scripts/patch_flatscan.sh" "$src"
 
 mkdir -p "$root/bin/flatscan-rules"
 (cd "$src/source go" && CGO_ENABLED=0 GOFLAGS=-mod=mod go build -trimpath -ldflags="-s -w" -o "$root/bin/flatscan" .)
