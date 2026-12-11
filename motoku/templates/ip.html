@@ -4,7 +4,7 @@
 <div class="row mb-4">
     <div class="col-12">
         <h2><i class="bi bi-globe2 text-info"></i> IP Address Tracker</h2>
-        <p class="text-secondary">Masukkan alamat IP untuk mendapatkan informasi geolokasi dan jaringan.</p>
+        <p class="text-secondary">Masukkan alamat IPv4/IPv6 untuk mendapatkan geolokasi, jaringan (ASN, ISP), dan reverse DNS.</p>
     </div>
 </div>
 
@@ -32,8 +32,12 @@
 
         <div class="card border-secondary mt-3">
             <div class="card-body text-center">
-                <h6><i class="bi bi-info-circle"></i> IP Saya</h6>
-                <p class="h4 mb-0" id="myip">Memuat...</p>
+                <h6><i class="bi bi-info-circle"></i> IP Saya (browser)</h6>
+                <p class="h4 mb-2" id="myip">Memuat...</p>
+                <button type="button" class="btn btn-sm btn-outline-info" id="myip-track" disabled>
+                    <i class="bi bi-crosshair"></i> Lacak IP saya</button>
+                <a href="{{ url_for('where_am_i') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-router"></i> IP &amp; DNS Saya</a>
             </div>
         </div>
     </div>
@@ -49,7 +53,8 @@
                 <table class="table table-dark table-striped table-hover mb-0">
                     <tbody>
                         <tr><td class="fw-bold">IP</td><td><code>{{ result.ip }}</code></td></tr>
-                        <tr><td class="fw-bold">Tipe</td><td>{{ result.type }}</td></tr>
+                        <tr><td class="fw-bold">Hostname</td><td>{{ result.hostname }}</td></tr>
+                        <tr><td class="fw-bold">Tipe</td><td>{{ result.type }}{% if result.anycast %} · anycast{% endif %}</td></tr>
                         <tr><td class="fw-bold">Benua</td><td>{{ result.continent }}</td></tr>
                         <tr><td class="fw-bold">Negara</td><td>{{ result.flag }} {{ result.country }} ({{ result.country_code }})</td></tr>
                         <tr><td class="fw-bold">Region</td><td>{{ result.region }}</td></tr>
@@ -64,9 +69,12 @@
                         <tr><td class="fw-bold">ISP</td><td>{{ result.isp }}</td></tr>
                         <tr><td class="fw-bold">Timezone</td><td>{{ result.timezone_id }}</td></tr>
                         <tr><td class="fw-bold">Waktu</td><td>{{ result.current_time }}</td></tr>
+                        <tr><td class="fw-bold">Sumber</td><td>{{ result.source }}</td></tr>
+                        {% if result.maps_url %}
                         <tr><td class="fw-bold">Google Maps</td>
-                            <td><a href="{{ result.maps_url }}" target="_blank" class="btn btn-sm btn-outline-info"><i class="bi bi-map"></i> Buka Peta</a></td>
+                            <td><a href="{{ result.maps_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-info"><i class="bi bi-map"></i> Buka Peta</a></td>
                         </tr>
+                        {% endif %}
                     </tbody>
                 </table>
             </div>

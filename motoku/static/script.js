@@ -1,10 +1,19 @@
 document.addEventListener('DOMContentLoaded', function () {
+    // The visitor's own public IP, asked from the browser (the server would only see its own).
     const myipEl = document.getElementById('myip');
     if (myipEl) {
-        fetch('/api/myip')
+        fetch('https://api.ipify.org?format=json', { cache: 'no-store' })
             .then(r => r.json())
-            .then(d => { myipEl.textContent = d.ip; })
-            .catch(() => { myipEl.textContent = 'Gagal memuat'; });
+            .then(d => {
+                myipEl.textContent = d.ip;
+                const btn = document.getElementById('myip-track');
+                const input = document.getElementById('ip');
+                if (btn && input) {
+                    btn.disabled = false;
+                    btn.addEventListener('click', () => { input.value = d.ip; input.form.requestSubmit(); });
+                }
+            })
+            .catch(() => { myipEl.textContent = 'Tidak terdeteksi'; });
     }
 
     initUnifiedSearch();

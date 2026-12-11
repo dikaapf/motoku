@@ -10,6 +10,7 @@ from app import app as flask_app
     '/',
     '/phone',
     '/ip',
+    '/my-ip',
     '/username',
     '/username-deep',
     '/email',

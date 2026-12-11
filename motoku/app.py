@@ -284,10 +284,39 @@ def ip_track():
 
 @app.route('/api/myip')
 def my_ip():
+    """Public IP of the Motoku *server* (the visitor's IP is detected in the browser)."""
     try:
         return jsonify({'ip': ip_tool.my_ip()})
     except Exception as e:
         return jsonify({'ip': f'Error: {e}'})
+
+
+@app.route('/api/ip-lookup')
+def ip_lookup_api():
+    """Geolocation JSON for one IP, used by the "IP & DNS Saya" page."""
+    try:
+        return jsonify(ip_tool.track(request.args.get('ip', '')))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        return jsonify({'error': str(e)}), 502
+
+
+# ── WHERE IS MY IP / DNS ──
+@app.route('/my-ip')
+def where_am_i():
+    return render_template('whereami.html', client=ip_tool.client_ips(request))
+
+
+@app.route('/api/whereami/server')
+def where_am_i_server():
+    """Server-side view: Motoku's own public IP and the DNS resolvers it uses."""
+    try:
+        public_ip = ip_tool.my_ip()
+    except Exception as e:
+        public_ip = ''
+        app.logger.warning('server public IP lookup failed: %s', e)
+    return jsonify({'public_ip': public_ip, 'dns': ip_tool.server_dns()})
 
 
 # ── USERNAME (WhatsMyName) ──
