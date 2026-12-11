@@ -889,7 +889,7 @@ def location_tracker():
         return redirect(url_for('location_tracker_results', tracking_id=tracking_id))
 
     return render_template('location_tracker.html', tracks=db.list_tracking(),
-                           base_url=request.host_url.rstrip('/'))
+                           base_url='https://' + request.host)
 
 
 @app.route('/track/<tracking_id>')
@@ -922,7 +922,7 @@ def location_tracker_results(tracking_id):
     track = db.get_tracking(tracking_id)
     if track is None:
         abort(404)
-    base_url = request.host_url.rstrip('/')
+    base_url = 'https://' + request.host
     encoded_url = quote(f'{base_url}/track/{tracking_id}')
     return render_template('location_tracker_results.html',
                            track=track, tracking_id=tracking_id,
