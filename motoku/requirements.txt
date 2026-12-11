@@ -1,4 +1,5 @@
 flask>=3.0,<4
+python-dotenv>=1.0  # flask app.run() loads .env
 requests>=2.31,<3
 phonenumbers>=8.13
 python-whois>=0.9
@@ -8,6 +9,10 @@ beautifulsoup4>=4.12
 lxml>=5.0
 gunicorn>=21.2
 cryptography>=42
+
+# pkg_resources dibutuhkan oleh python-Wappalyzer (setuptools tidak bawaan
+# pada python:3.13-slim)
+setuptools>=64,<80  # pkg_resources (dibutuhkan python-Wappalyzer) dihapus sejak setuptools 80
 
 # Shared cache/quota store and background job queue (used when MOTOKU_REDIS_URL is set)
 redis>=5.0,<6

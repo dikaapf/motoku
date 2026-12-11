@@ -20,6 +20,8 @@ htmlcov/
 # Local data / runtime artifacts
 motoku/data/tracking.json
 motoku/data/*.db
+motoku/data/*.db-shm
+motoku/data/*.db-wal
 motoku/data/*.sqlite
 motoku/data/*.sqlite3
 motoku/data/*.log

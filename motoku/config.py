@@ -2,6 +2,16 @@ import os
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# Load .env before the class attributes below read os.environ. Flask's own
+# app.run() loads it too, but only after this module has been imported.
+# Variables already set in the real environment (Docker, systemd) win.
+try:
+    from dotenv import load_dotenv
+except ImportError:  # python-dotenv is optional outside local dev
+    pass
+else:
+    load_dotenv(os.path.join(BASE_DIR, '.env'), override=False)
+
 
 def _env_bool(name, default):
     value = os.environ.get(name)
