@@ -2,7 +2,7 @@ services:
   motoku:
     build: .
     ports:
-      - "5000:5000"
+      - "5001:5000"   # host 5001 -> container 5000
     environment:
       MOTOKU_SECRET_KEY: ${MOTOKU_SECRET_KEY:-change-me-in-production}
       MOTOKU_HOST: 0.0.0.0
