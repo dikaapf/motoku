@@ -9,6 +9,7 @@ beautifulsoup4>=4.12
 lxml>=5.0
 gunicorn>=21.2
 cryptography>=42
+reportlab>=4.0,<5
 
 # pkg_resources dibutuhkan oleh python-Wappalyzer (setuptools tidak bawaan
 # pada python:3.13-slim)

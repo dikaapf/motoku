@@ -1,10 +1,12 @@
+from io import BytesIO
+import os
 import hmac
 import json
 import secrets
 import time
 import uuid
 from datetime import datetime
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from flask import (
     Flask,
@@ -13,6 +15,7 @@ from flask import (
     jsonify,
     redirect,
     render_template,
+    send_file,
     request,
     send_from_directory,
     session,
@@ -30,6 +33,7 @@ from services import (
     jobs,
 )
 from services import providers as provider_registry
+from services.invitation_pdf import build_invitation_pdf
 from services.providers import registry as _provider_declarations  # noqa: F401
 from tools import (
     apk_tool,
@@ -983,7 +987,41 @@ def location_tracker_results(tracking_id):
                            track=track, tracking_id=tracking_id,
                            point_count=counts.get(tracking_id, 0),
                            dashboard_url=f'{base_url}/location-tracker/{tracking_id}/dashboard',
+                           public_base_url=_public_base_url(),
                            base_url=base_url, encoded_url=encoded_url)
+
+
+def _public_base_url():
+    configured = (os.environ.get('MOTOKU_PUBLIC_BASE_URL') or '').strip().rstrip('/')
+    if configured:
+        parsed = urlparse(configured)
+        if parsed.scheme in ('http', 'https') and parsed.netloc:
+            return configured
+    return 'https://' + request.host
+
+
+@app.route('/location-tracker/<tracking_id>/invitation')
+def invitation_pdf(tracking_id):
+    track = db.get_tracking(tracking_id)
+    if track is None:
+        abort(404)
+
+    base_url = (request.args.get('base_url') or '').strip().rstrip('/') or _public_base_url()
+    parsed = urlparse(base_url)
+    if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+        base_url = _public_base_url()
+    link = f'{base_url}/track/{tracking_id}'
+    pdf = build_invitation_pdf(
+        title=request.args.get('title') or 'Undangan Acara Kumpul Bersama',
+        date=request.args.get('date') or 'Sabtu & Minggu',
+        time=request.args.get('time') or '',
+        place=request.args.get('place') or 'Puncak, Bogor',
+        organizer=request.args.get('organizer') or '',
+        link=link,
+        label=track.get('label') or '',
+    )
+    return send_file(BytesIO(pdf), mimetype='application/pdf', as_attachment=True,
+                     download_name=f'undangan-{tracking_id}.pdf')
 
 
 # ── CCTV FINDER ──

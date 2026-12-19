@@ -409,3 +409,43 @@ def test_dashboard_shows_start_and_end_markers(client):
     assert 'Titik awal' in body
     assert 'Titik akhir' in body
     assert '2 titik' in body
+
+
+def test_invitation_pdf_download_contains_tracking_link(client):
+    tracking_id = _new_tracking(client)
+    response = client.get(f'/location-tracker/{tracking_id}/invitation')
+
+    assert response.status_code == 200
+    assert response.mimetype == 'application/pdf'
+    assert response.data.startswith(b'%PDF')
+    assert f'/track/{tracking_id}'.encode() in response.data
+    assert b'Acara Kumpul Bersama' in response.data
+
+
+def test_invitation_pdf_accepts_custom_details(client):
+    tracking_id = _new_tracking(client)
+    response = client.get(
+        f'/location-tracker/{tracking_id}/invitation',
+        query_string={'title': 'Rapat TKPPSE', 'date': '1 Desember 2026', 'place': 'Jakarta'},
+    )
+
+    assert response.status_code == 200
+    assert response.data.startswith(b'%PDF')
+    assert b'Rapat TKPPSE' in response.data
+    assert b'1 Desember 2026' in response.data
+    assert b'Jakarta' in response.data
+
+
+def test_invitation_pdf_uses_public_base_url(client):
+    tracking_id = _new_tracking(client)
+    response = client.get(
+        f'/location-tracker/{tracking_id}/invitation',
+        query_string={'base_url': 'https://example.com'},
+    )
+
+    assert response.status_code == 200
+    assert f'https://example.com/track/{tracking_id}'.encode() in response.data
+
+
+def test_invitation_pdf_unknown_tracking_is_404(client):
+    assert client.get('/location-tracker/doesnotexist/invitation').status_code == 404
