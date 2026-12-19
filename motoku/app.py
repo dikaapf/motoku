@@ -293,7 +293,7 @@ def my_ip():
 
 @app.route('/api/ip-lookup')
 def ip_lookup_api():
-    """Geolocation JSON for one IP, used by the "IP & DNS Saya" page."""
+    """Geolocation JSON for one IP, used by the IP Checker's DNS resolver test."""
     try:
         return jsonify(ip_tool.track(request.args.get('ip', '')))
     except ValueError as e:
@@ -302,21 +302,20 @@ def ip_lookup_api():
         return jsonify({'error': str(e)}), 502
 
 
-# ── WHERE IS MY IP / DNS ──
-@app.route('/my-ip')
-def where_am_i():
-    return render_template('whereami.html', client=ip_tool.client_ips(request))
-
-
-@app.route('/api/whereami/server')
-def where_am_i_server():
-    """Server-side view: Motoku's own public IP and the DNS resolvers it uses."""
-    try:
-        public_ip = ip_tool.my_ip()
-    except Exception as e:
-        public_ip = ''
-        app.logger.warning('server public IP lookup failed: %s', e)
-    return jsonify({'public_ip': public_ip, 'dns': ip_tool.server_dns()})
+# ── IP CHECKER ──
+@app.route('/ip-check')
+def ip_check():
+    """IP address checker: geolocation, RDAP network, reverse DNS and blocklists."""
+    ip = request.args.get('ip', '').strip()
+    report = error = None
+    if ip:
+        try:
+            report = ip_tool.check(ip)
+        except ValueError as e:
+            error = str(e)
+        except Exception as e:
+            error = f'Gagal: {e}'
+    return render_template('ip_check.html', ip=ip, report=report, error=error)
 
 
 # ── USERNAME (WhatsMyName) ──
@@ -917,7 +916,10 @@ def location_tracker():
         db.create_tracking(tracking_id, label)
         return redirect(url_for('location_tracker_results', tracking_id=tracking_id))
 
-    return render_template('location_tracker.html', tracks=db.list_tracking(),
+    counts = db.list_tracking_counts()
+    tracks = [(tracking_id, dict(track, point_count=counts.get(tracking_id, 0)))
+              for tracking_id, track in db.list_tracking()]
+    return render_template('location_tracker.html', tracks=tracks,
                            base_url='https://' + request.host)
 
 
@@ -942,8 +944,31 @@ def receive_location(tracking_id):
         'ip': request.remote_addr,
         'user_agent': request.headers.get('User-Agent', ''),
     }
-    db.update_tracking_location(tracking_id, location, body.get('device_info'))
+    db.add_track_point(tracking_id, location, body.get('device_info'), request.remote_addr,
+                       request.headers.get('User-Agent', ''))
     return jsonify({'ok': True})
+
+
+@app.route('/api/location/<tracking_id>/points')
+def location_points(tracking_id):
+    if db.get_tracking(tracking_id) is None:
+        return jsonify({'error': 'not found'}), 404
+
+    points = db.list_track_points(tracking_id)
+    return jsonify({'count': len(points), 'points': points, 'summary': db.tracking_summary(tracking_id, points)})
+
+
+@app.route('/location-tracker/<tracking_id>/dashboard')
+def location_tracker_dashboard(tracking_id):
+    track = db.get_tracking(tracking_id)
+    if track is None:
+        abort(404)
+
+    points = db.list_track_points(tracking_id)
+    return render_template('location_tracker_dashboard.html',
+                           track=track, tracking_id=tracking_id, points=points,
+                           summary=db.tracking_summary(tracking_id, points),
+                           base_url='https://' + request.host)
 
 
 @app.route('/location-tracker/<tracking_id>/results')
@@ -953,8 +978,11 @@ def location_tracker_results(tracking_id):
         abort(404)
     base_url = 'https://' + request.host
     encoded_url = quote(f'{base_url}/track/{tracking_id}')
+    counts = db.list_tracking_counts()
     return render_template('location_tracker_results.html',
                            track=track, tracking_id=tracking_id,
+                           point_count=counts.get(tracking_id, 0),
+                           dashboard_url=f'{base_url}/location-tracker/{tracking_id}/dashboard',
                            base_url=base_url, encoded_url=encoded_url)
 
 

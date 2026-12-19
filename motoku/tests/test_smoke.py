@@ -10,7 +10,7 @@ from app import app as flask_app
     '/',
     '/phone',
     '/ip',
-    '/my-ip',
+    '/ip-check',
     '/username',
     '/username-deep',
     '/email',
@@ -304,3 +304,108 @@ def test_legacy_json_migration(tmp_path, monkeypatch):
 
     assert db.get_tracking('legacy1')['label'] == 'Legacy'
     assert db.get_camera('cam1')['city'] == 'Jakarta'
+
+
+def _new_tracking(client, label='Test multi'):
+    response = client.post('/location-tracker', data={'label': label})
+    assert response.status_code == 302
+    return response.headers['Location'].rstrip('/').split('/')[-2]
+
+
+def test_multi_location_stored_and_summary(client):
+    tracking_id = _new_tracking(client)
+    path = f'/api/location/{tracking_id}'
+
+    for lat, lng in [(-6.2000, 106.8000), (-6.2100, 106.8100), (-6.2200, 106.8200)]:
+        assert client.post(path, json={'lat': lat, 'lng': lng, 'accuracy': 12}).status_code == 200
+
+    data = client.get(f'/api/location/{tracking_id}/points').get_json()
+    assert data['count'] == 3
+    assert data['summary']['point_count'] == 3
+    assert data['summary']['distance_m'] > 1000
+    assert data['summary']['first']['seq'] == 1
+    assert data['summary']['last']['seq'] == 3
+    assert data['summary']['bounds']['min_lat'] == -6.22
+
+
+def test_duplicate_point_is_not_stored(client):
+    tracking_id = _new_tracking(client)
+    path = f'/api/location/{tracking_id}'
+    client.post(path, json={'lat': -6.2, 'lng': 106.8, 'accuracy': 10})
+    client.post(path, json={'lat': -6.2, 'lng': 106.8, 'accuracy': 10})
+
+    assert client.get(f'/api/location/{tracking_id}/points').get_json()['count'] == 1
+
+
+def test_invalid_coordinates_ignored(client):
+    tracking_id = _new_tracking(client)
+    client.post(f'/api/location/{tracking_id}', json={'lat': 999, 'lng': 106.8})
+    client.post(f'/api/location/{tracking_id}', json={'lat': None, 'lng': 106.8})
+
+    assert client.get(f'/api/location/{tracking_id}/points').get_json()['count'] == 0
+
+
+def test_dashboard_page_renders_points(client):
+    tracking_id = _new_tracking(client)
+    for lat, lng in [(-6.2, 106.8), (-6.21, 106.81)]:
+        client.post(f'/api/location/{tracking_id}', json={'lat': lat, 'lng': lng})
+
+    response = client.get(f'/location-tracker/{tracking_id}/dashboard')
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert 'Dashboard Perjalanan' in body
+    assert '-6.200000' in body or '-6.2' in body
+    assert '/api/location/' + tracking_id + '/points' in body
+
+
+def test_dashboard_handles_empty_tracking(client):
+    tracking_id = _new_tracking(client)
+    response = client.get(f'/location-tracker/{tracking_id}/dashboard')
+    assert response.status_code == 200
+    assert 'Belum ada titik lokasi' in response.get_data(as_text=True)
+
+
+def test_backfill_moves_legacy_location_into_points():
+    import db
+
+    db.create_tracking('legacy1', 'Legacy')
+    db.update_tracking_location('legacy1', {'lat': -6.2, 'lng': 106.8, 'accuracy': 5}, {'os': 'x'})
+    db._backfill_track_points()
+
+    points = db.list_track_points('legacy1')
+    assert len(points) == 1
+    assert points[0]['lat'] == -6.2
+    assert db.tracking_summary('legacy1')['point_count'] == 1
+
+
+def test_rapid_points_still_produce_duration(client):
+    import time
+
+    tracking_id = _new_tracking(client)
+    for lat, lng in [(-6.2, 106.8), (-6.21, 106.81), (-6.22, 106.82)]:
+        client.post(f'/api/location/{tracking_id}', json={'lat': lat, 'lng': lng, 'accuracy': 10})
+        time.sleep(0.05)
+
+    summary = client.get(f'/api/location/{tracking_id}/points').get_json()['summary']
+    assert summary['duration_s'] > 0
+    assert summary['avg_speed_mps'] > 0
+
+
+def test_dashboard_has_map_and_chart_even_when_empty(client):
+    tracking_id = _new_tracking(client)
+    body = client.get(f'/location-tracker/{tracking_id}/dashboard').get_data(as_text=True)
+    assert 'id="map"' in body
+    assert 'id="distanceChart"' in body
+    assert 'Belum ada titik lokasi' in body
+    assert 'Belum ada data lokasi' in body
+
+
+def test_dashboard_shows_start_and_end_markers(client):
+    tracking_id = _new_tracking(client)
+    client.post(f'/api/location/{tracking_id}', json={'lat': -6.2, 'lng': 106.8})
+    client.post(f'/api/location/{tracking_id}', json={'lat': -6.21, 'lng': 106.81})
+
+    body = client.get(f'/location-tracker/{tracking_id}/dashboard').get_data(as_text=True)
+    assert 'Titik awal' in body
+    assert 'Titik akhir' in body
+    assert '2 titik' in body

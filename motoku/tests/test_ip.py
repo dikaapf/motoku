@@ -87,30 +87,90 @@ def test_ip_page_shows_hostname_and_source(client, monkeypatch):
     assert 'dns.google' in html and 'ipwho.is' in html
 
 
-def test_whereami_page_shows_request_addresses(client):
-    html = client.get('/my-ip', headers={'X-Forwarded-For': '203.0.113.7, 10.0.0.2'}).get_data(as_text=True)
-    assert 'whereami.js' in html
-    assert '203.0.113.7, 10.0.0.2' in html
+RDAP = {
+    'handle': 'NET-8-8-8-0-2', 'name': 'GOGL', 'type': 'DIRECT ALLOCATION',
+    'startAddress': '8.8.8.0', 'endAddress': '8.8.8.255', 'port43': 'whois.arin.net',
+    'cidr0_cidrs': [{'v4prefix': '8.8.8.0', 'length': 24}],
+    'entities': [{'roles': ['registrant'], 'handle': 'GOGL',
+                  'vcardArray': ['vcard', [['fn', {}, 'text', 'Google LLC']]],
+                  'entities': [{'roles': ['abuse'], 'handle': 'ABUSE5250-ARIN',
+                                'vcardArray': ['vcard', [['fn', {}, 'text', 'Abuse'],
+                                                         ['email', {}, 'text', 'network-abuse@google.com']]]}]}],
+}
 
 
-def test_whereami_server_api(client, monkeypatch):
-    monkeypatch.setattr(ip_tool, 'my_ip', lambda: '198.51.100.9')
-    monkeypatch.setattr(ip_tool, 'server_dns', lambda: {'configured': ['127.0.0.11'],
-                                                         'seen': [{'via': 'Akamai', 'ip': '36.37.67.226'}]})
-    data = client.get('/api/whereami/server').get_json()
-    assert data['public_ip'] == '198.51.100.9'
-    assert data['dns']['seen'][0]['ip'] == '36.37.67.226'
+def fake_get(url, **kw):
+    if 'rdap.org' in url:
+        return FakeResp(RDAP)
+    return FakeResp(IPWHOIS)
 
 
-def test_server_dns_parses_whoami(monkeypatch):
-    class Ans(list):
-        pass
+def test_rdap_ip_parses_nested_abuse_contact(monkeypatch):
+    monkeypatch.setattr(ip_tool.requests, 'get', fake_get)
+    r = ip_tool.rdap_ip('8.8.8.8')
+    assert r['cidr'] == '8.8.8.0/24'
+    assert r['range'] == '8.8.8.0 - 8.8.8.255'
+    assert r['owner'] == 'Google LLC'
+    assert r['abuse_email'] == 'network-abuse@google.com'
 
+
+def _nx(*a, **kw):
+    raise ip_tool.dns.resolver.NXDOMAIN()
+
+
+def test_dnsbl_statuses(monkeypatch):
     def fake_resolve(name, rtype, lifetime=None):
-        if name == 'whoami.akamai.net':
-            return Ans(['36.37.67.226'])
-        return Ans(['"36.37.78.202"', '"edns0-client-subnet 182.23.55.0/24"'])
+        if name.endswith('zen.spamhaus.org'):
+            return ['127.0.0.4']
+        if name.endswith('bl.spamcop.net'):
+            return ['127.255.255.254']
+        if name.endswith('psbl.surriel.com'):
+            raise ip_tool.dns.resolver.LifetimeTimeout()
+        return _nx()
 
     monkeypatch.setattr(ip_tool.dns.resolver, 'resolve', fake_resolve)
-    seen = ip_tool.server_dns()['seen']
-    assert seen == [{'via': 'Akamai', 'ip': '36.37.67.226'}, {'via': 'Google', 'ip': '36.37.78.202'}]
+    by = {b['list']: b for b in ip_tool.dnsbl('192.0.2.1')}
+    assert by['Spamhaus ZEN']['status'] == 'listed' and 'XBL' in by['Spamhaus ZEN']['detail']
+    assert by['SpamCop']['status'] == 'error'  # refused query is not a listing
+    assert by['PSBL']['status'] == 'error'
+    assert by['Barracuda']['status'] == 'clean'
+    assert ip_tool.dnsbl('2001:db8::1') == []
+
+
+def test_check_combines_sources(monkeypatch):
+    monkeypatch.setattr(ip_tool.requests, 'get', fake_get)
+    monkeypatch.setattr(ip_tool.dns.resolver, 'resolve',
+                        lambda name, rtype, lifetime=None: ['8.8.8.8'] if name == 'dns.google' and rtype == 'A' else _nx())
+    r = ip_tool.check('8.8.8.8')
+    assert r['hostname'] == 'dns.google' and r['fcrdns'] is True
+    assert r['geo']['asn'] == 'AS15169'
+    assert r['rdap']['owner'] == 'Google LLC'
+    assert r['dnsbl_listed'] == [] and len(r['dnsbl']) == len(ip_tool.DNSBL_ZONES)
+
+
+def test_check_survives_failing_source(monkeypatch):
+    def flaky_get(url, **kw):
+        if 'rdap.org' in url:
+            raise RuntimeError('rdap down')
+        return FakeResp(IPWHOIS)
+
+    monkeypatch.setattr(ip_tool.requests, 'get', flaky_get)
+    monkeypatch.setattr(ip_tool.dns.resolver, 'resolve', _nx)
+    r = ip_tool.check('8.8.8.8')
+    assert r['rdap'] == {'error': 'rdap down'}
+    assert r['geo']['country_code'] == 'US'
+
+
+def test_ip_check_page(client, monkeypatch):
+    monkeypatch.setattr(ip_tool.requests, 'get', fake_get)
+    monkeypatch.setattr(ip_tool.dns.resolver, 'resolve', _nx)
+    html = client.get('/ip-check').get_data(as_text=True)
+    assert 'id="ipcheck-form"' in html and 'ip_check.js' in html
+    html = client.get('/ip-check?ip=8.8.8.8').get_data(as_text=True)
+    assert 'GOGL' in html and 'network-abuse@google.com' in html and 'Mountain View' in html
+    assert 'Tidak ada di blacklist' in html
+
+
+def test_ip_check_page_rejects_private(client):
+    html = client.get('/ip-check?ip=192.168.0.1').get_data(as_text=True)
+    assert 'privat' in html

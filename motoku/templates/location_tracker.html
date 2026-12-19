@@ -65,7 +65,7 @@
                             {% for id, track in tracks %}
                             <tr>
                                 <td>{{ track.label }}</td>
-                                <td><small>{{ track.created_at }}</small></td>
+                                <td><small>{{ track.created_at }}</small><br><span class="badge bg-secondary">{{ track.point_count or 0 }} titik</span></td>
                                 <td>
                                     {% if track.status == 'success' %}
                                     <span class="badge bg-success">Berhasil</span>
