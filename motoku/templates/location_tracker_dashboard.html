@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+{% block title %}Dashboard Perjalanan{% endblock %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2><i class="bi bi-route text-danger"></i> Dashboard Perjalanan</h2>
+        <p class="text-secondary mb-0">
+            {{ track.label }} — <small class="text-muted">dimulai {{ track.created_at }}</small>
+        </p>
+    </div>
+</div>
+
+<div id="emptyAlert" class="alert alert-warning {% if points %}d-none{% endif %}">
+    <i class="bi bi-hourglass-split"></i> Belum ada titik lokasi. Target harus membuka link
+    <code>{{ base_url }}/track/{{ tracking_id }}</code> dan memberi izin lokasi. Panel ini akan menampilkan
+    data secara otomatis saat titik pertama masuk.
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="card h-100 border-danger">
+            <div class="card-body">
+                <div class="text-secondary small">Jumlah titik</div>
+                <div class="fs-4 fw-bold" id="pointCountKpi">{{ summary.point_count }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-secondary small">Jarak total</div>
+                <div class="fs-4 fw-bold" id="distanceKpi">
+                    {% if summary.distance_m >= 1000 %}{{ '%.2f'|format(summary.distance_m / 1000) }} km
+                    {% else %}{{ '%.0f'|format(summary.distance_m) }} m{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-secondary small">Durasi</div>
+                <div class="fs-4 fw-bold" id="durationKpi">{% if summary.point_count == 0 %}0 menit{% elif summary.duration_s >= 60 %}{{ '%.0f'|format(summary.duration_s / 60) }} menit{% elif summary.duration_s >= 1 %}{{ '%.0f'|format(summary.duration_s) }} detik{% else %}&lt; 1 detik{% endif %}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-secondary small">Kecepatan rata-rata</div>
+                <div class="fs-4 fw-bold" id="speedKpi">{{ '%.1f'|format(summary.avg_speed_mps * 3.6) }} km/jam</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-8">
+        <div class="card border-danger h-100">
+            <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-map"></i> Peta Jalur</span>
+                <small class="text-white-50">perbarui otomatis</small>
+            </div>
+            <div class="card-body p-0">
+                <div id="map" style="height: 420px;"></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card h-100">
+            <div class="card-header"><i class="bi bi-graph-up-arrow"></i> Jarak Akumulasi</div>
+            <div class="card-body p-2">
+                <canvas id="distanceChart" height="220"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-list-check"></i> Daftar Titik</span>
+        <small class="text-secondary">
+            <span id="pointCount">{{ summary.point_count }} titik</span>
+            <span id="updatedAt" class="ms-2">diperbarui {{ track.created_at }}</span>
+        </small>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-striped mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>#</th><th>Waktu</th><th>Latitude</th><th>Longitude</th><th>Akurasi</th>
+                    <th>IP</th><th>Perangkat</th>
+                </tr>
+            </thead>
+            <tbody id="pointTable">
+                {% for point in points[-100:][::-1] %}
+                <tr>
+                    <td>{{ point.seq }}</td>
+                    <td>{{ point.timestamp }}</td>
+                    <td>{{ '%.6f'|format(point.lat) }}</td>
+                    <td>{{ '%.6f'|format(point.lng) }}</td>
+                    <td>{% if point.accuracy %}{{ '%.0f'|format(point.accuracy) }} m{% else %}-{% endif %}</td>
+                    <td><code>{{ point.ip or '-' }}</code></td>
+                    <td><small class="text-secondary">{{ (point.user_agent or '-')[:60] }}</small></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="text-center text-secondary py-3">Belum ada data lokasi.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<a href="{{ url_for('location_tracker_results', tracking_id=tracking_id) }}" class="btn btn-outline-secondary">
+    <i class="bi bi-eye"></i> Lihat Ringkasan
+</a>
+<a href="{{ url_for('location_tracker') }}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left"></i> Daftar Tracking
+</a>
+{% endblock %}
+{% block extra_js %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const INITIAL_POINTS = {{ points|tojson }};
+const INITIAL_SUMMARY = {{ summary|tojson }};
+const TRACKING_ID = {{ tracking_id|tojson }};
+const POINTS_URL = `/api/location/{{ tracking_id }}/points`;
+
+const map = L.map('map').setView([-2.5, 118], 5);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap'
+}).addTo(map);
+
+let polyline = null;
+const markers = L.layerGroup().addTo(map);
+let chart = null;
+let lastCount = INITIAL_POINTS.length;
+
+function formatDistance(meters) {
+    return meters >= 1000 ? (meters / 1000).toFixed(2) + ' km' : Math.round(meters) + ' m';
+}
+
+function cumulative(points) {
+    let total = 0;
+    const rows = [];
+    for (let i = 0; i < points.length; i++) {
+        if (i > 0) {
+            const a = points[i - 1], b = points[i];
+            const R = 6371008.8;
+            const dphi = (b.lat - a.lat) * Math.PI / 180;
+            const dlng = (b.lng - a.lng) * Math.PI / 180;
+            const h = Math.sin(dphi / 2) ** 2 +
+                Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dlng / 2) ** 2;
+            total += 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+        }
+        rows.push({ x: i + 1, y: total / 1000 });
+    }
+    return rows;
+}
+
+function renderMap(points) {
+    markers.clearLayers();
+    if (!points.length) {
+        if (polyline) { map.removeLayer(polyline); polyline = null; }
+        map.setView([-2.5, 118], 5);
+        return;
+    }
+
+    const latlngs = points.map(p => [p.lat, p.lng]);
+    if (polyline) { map.removeLayer(polyline); }
+    polyline = L.polyline(latlngs, { color: '#dc3545', weight: 3, opacity: 0.8 }).addTo(map);
+
+    L.layerGroup(latlngs.map(ll => L.circleMarker(ll, {
+        radius: 4, color: '#0d6efd', fillColor: '#0d6efd', fillOpacity: 0.6, opacity: 0.8
+    }))).addTo(markers);
+    L.marker(latlngs[0]).addTo(markers).bindPopup('<b>Titik awal</b>');
+    L.marker(latlngs[latlngs.length - 1]).addTo(markers).bindPopup('<b>Titik akhir</b>');
+
+    if (latlngs.length > 1) {
+        map.fitBounds(L.latLngBounds(latlngs), { padding: [30, 30] });
+    } else {
+        map.setView(latlngs[0], 16);
+    }
+}
+
+function renderChart(points) {
+    const rows = cumulative(points);
+    const labels = rows.map((_, i) => i + 1);
+    const values = rows.map(r => r.y);
+
+    if (!chart) {
+        const ctx = document.getElementById('distanceChart').getContext('2d');
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: { labels: labels, datasets: [{
+                label: 'Jarak akumulasi (km)',
+                data: values,
+                borderColor: '#dc3545',
+                backgroundColor: 'rgba(220, 53, 69, 0.15)',
+                fill: true,
+                tension: 0.2,
+                pointRadius: 0
+            }] },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { title: { display: true, text: 'Nomor titik' } },
+                    y: { title: { display: true, text: 'km' } }
+                }
+            }
+        });
+        return;
+    }
+
+    chart.data.labels = labels;
+    chart.data.datasets[0].data = values;
+    chart.update();
+}
+
+function renderTable(points) {
+    const tbody = document.getElementById('pointTable');
+    if (!points.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-secondary py-3">Belum ada data lokasi.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = points.slice(-100).reverse().map(p => `
+        <tr>
+            <td>${p.seq}</td>
+            <td>${p.timestamp}</td>
+            <td>${p.lat.toFixed(6)}</td>
+            <td>${p.lng.toFixed(6)}</td>
+            <td>${p.accuracy ? Math.round(p.accuracy) + ' m' : '-'}</td>
+            <td><code>${p.ip || '-'}</code></td>
+            <td><small class="text-secondary">${(p.user_agent || '-').substring(0, 60)}</small></td>
+        </tr>`).join('');
+}
+
+function renderKPI(summary) {
+    document.getElementById('pointCountKpi').textContent = summary.point_count;
+    document.getElementById('distanceKpi').textContent = formatDistance(summary.distance_m);
+    const seconds = summary.duration_s;
+    document.getElementById('durationKpi').textContent = seconds >= 60
+        ? Math.round(seconds / 60) + ' menit'
+        : seconds >= 1 ? Math.round(seconds) + ' detik' : '< 1 detik';
+    document.getElementById('speedKpi').textContent = (summary.avg_speed_mps * 3.6).toFixed(1) + ' km/jam';
+    document.getElementById('pointCount').textContent = summary.point_count + ' titik';
+    document.getElementById('updatedAt').textContent = 'diperbarui ' + new Date().toLocaleTimeString('id-ID');
+    document.getElementById('emptyAlert').classList.toggle('d-none', summary.point_count > 0);
+}
+
+function render(points, summary) {
+    renderMap(points);
+    renderChart(points);
+    renderTable(points);
+    renderKPI(summary);
+}
+
+render(INITIAL_POINTS, INITIAL_SUMMARY);
+
+async function refresh() {
+    try {
+        const response = await fetch(POINTS_URL, { cache: 'no-store' });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (data.count === lastCount) return;
+        lastCount = data.count;
+        render(data.points, data.summary);
+    } catch (e) {
+        console.error('gagal memuat data dashboard:', e);
+    }
+}
+setInterval(refresh, 5000);
+document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') refresh();
+});
+</script>
+{% endblock %}

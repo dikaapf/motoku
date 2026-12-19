@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% from "_macros.html" import result_data, result_card, copy_btn %}
+{% block title %}IP Checker{% endblock %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h2><i class="bi bi-router text-info"></i> IP Checker</h2>
+        <p class="text-secondary">Periksa alamat IPv4/IPv6: lokasi, jaringan &amp; pemilik (RDAP), reverse DNS, dan status blacklist (DNSBL).</p>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-4 mb-3">
+        <div class="card border-info">
+            <div class="card-body">
+                <form method="GET" action="{{ url_for('ip_check') }}" id="ipcheck-form">
+                    <label for="ip" class="form-label">Alamat IP</label>
+                    <div class="input-group mb-3">
+                        <span class="input-group-text"><i class="bi bi-globe"></i></span>
+                        <input type="text" class="form-control form-control-lg" id="ip" name="ip"
+                               placeholder="8.8.8.8 atau 2001:4860::8888" required autocomplete="off" value="{{ ip }}">
+                    </div>
+                    <button type="submit" class="btn btn-info w-100 mb-2"><i class="bi bi-search"></i> Cek IP</button>
+                    <button type="button" class="btn btn-outline-secondary w-100" id="ipcheck-mine">
+                        <i class="bi bi-person-circle"></i> Gunakan IP saya</button>
+                    <small class="text-secondary d-block mt-2" id="ipcheck-mine-note">IP Anda dideteksi di browser lewat api.ipify.org.</small>
+                </form>
+            </div>
+        </div>
+
+        {% if report %}
+        <div class="card border-secondary mt-3">
+            <div class="card-body">
+                <h5 class="mb-1"><code>{{ report.ip }}</code> {{ copy_btn(report.ip) }}</h5>
+                <div class="text-secondary small mb-2">IPv{{ report.version }} · {{ report.hostname }}</div>
+                {% if report.geo.country %}
+                <div class="mb-2">{{ report.geo.flag }} {{ report.geo.city }}, {{ report.geo.country }}</div>
+                {% endif %}
+                {% if report.dnsbl_listed %}
+                <span class="badge bg-danger"><i class="bi bi-shield-x"></i> Terdaftar di {{ report.dnsbl_listed|length }} blacklist</span>
+                {% elif report.dnsbl %}
+                <span class="badge bg-success"><i class="bi bi-shield-check"></i> Tidak ada di blacklist</span>
+                {% endif %}
+                {% if report.fcrdns %}<span class="badge bg-success">FCrDNS valid</span>
+                {% elif report.fcrdns is sameas false %}<span class="badge bg-warning text-dark">FCrDNS tidak cocok</span>{% endif %}
+                {% if report.geo.anycast %}<span class="badge bg-info text-dark">anycast</span>{% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-lg-8">
+        {% if error %}
+        <div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> {{ error }}</div>
+        {% endif %}
+
+        {% if report %}
+        {{ result_data(report, tool='ip_check') }}
+        {% call result_card('Lokasi & jaringan', 'bi-geo-alt', 'info', 'ip-' ~ report.ip|replace(':', '_')) %}
+            {% set g = report.geo %}
+            {% if g.error %}
+            <div class="text-warning"><i class="bi bi-exclamation-triangle"></i> Geolokasi gagal: {{ g.error }}</div>
+            {% else %}
+            <table class="table table-dark table-striped table-sm mb-0">
+                <tbody>
+                    <tr><td class="fw-bold w-25">Negara</td><td>{{ g.flag }} {{ g.country }} ({{ g.country_code }})</td></tr>
+                    <tr><td class="fw-bold">Region / Kota</td><td>{{ g.region }} / {{ g.city }}</td></tr>
+                    <tr><td class="fw-bold">Kode pos</td><td>{{ g.postal }}</td></tr>
+                    <tr><td class="fw-bold">Koordinat</td><td>{{ g.latitude }}, {{ g.longitude }}
+                        {% if g.maps_url %}<a href="{{ g.maps_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-info ms-2"><i class="bi bi-map"></i> Peta</a>{% endif %}</td></tr>
+                    <tr><td class="fw-bold">Timezone</td><td>{{ g.timezone_id }}</td></tr>
+                    <tr><td class="fw-bold">ASN</td><td>{{ g.asn }}</td></tr>
+                    <tr><td class="fw-bold">Organisasi</td><td>{{ g.org }}</td></tr>
+                    <tr><td class="fw-bold">ISP</td><td>{{ g.isp }}</td></tr>
+                    <tr><td class="fw-bold">Sumber</td><td class="text-secondary">{{ g.source }}</td></tr>
+                </tbody>
+            </table>
+            {% endif %}
+        {% endcall %}
+
+        <div class="row">
+            <div class="col-xl-6">
+                {% call result_card('Registry (RDAP)', 'bi-building', 'warning', toolbar=False) %}
+                    {% set r = report.rdap %}
+                    {% if r.error %}
+                    <div class="text-warning"><i class="bi bi-exclamation-triangle"></i> RDAP gagal: {{ r.error }}</div>
+                    {% else %}
+                    <table class="table table-dark table-striped table-sm mb-0">
+                        <tbody>
+                            <tr><td class="fw-bold">Netblock</td><td>{{ r.name }} <span class="text-secondary">({{ r.handle }})</span></td></tr>
+                            <tr><td class="fw-bold">CIDR</td><td><code>{{ r.cidr }}</code></td></tr>
+                            <tr><td class="fw-bold">Rentang</td><td><code>{{ r.range }}</code></td></tr>
+                            <tr><td class="fw-bold">Tipe</td><td>{{ r.type }}</td></tr>
+                            <tr><td class="fw-bold">Pemilik</td><td>{{ r.owner }}</td></tr>
+                            <tr><td class="fw-bold">Kontak abuse</td><td>{{ r.abuse_email }}{% if r.abuse_email != 'N/A' %} {{ copy_btn(r.abuse_email) }}{% endif %}</td></tr>
+                            <tr><td class="fw-bold">Negara</td><td>{{ r.country }}</td></tr>
+                            <tr><td class="fw-bold">Registry</td><td class="text-secondary">{{ r.registry }}</td></tr>
+                        </tbody>
+                    </table>
+                    {% endif %}
+                {% endcall %}
+            </div>
+            <div class="col-xl-6">
+                {% call result_card('DNS', 'bi-hdd-network', 'success', toolbar=False) %}
+                    <table class="table table-dark table-striped table-sm mb-0">
+                        <tbody>
+                            <tr><td class="fw-bold">Reverse DNS (PTR)</td><td>{{ report.hostname }}</td></tr>
+                            <tr><td class="fw-bold">Forward-confirmed</td><td>
+                                {% if report.fcrdns %}<i class="bi bi-check-circle-fill text-success"></i> Ya, hostname kembali ke IP ini
+                                {% elif report.fcrdns is sameas false %}<i class="bi bi-exclamation-triangle-fill text-warning"></i> Tidak, hostname tidak resolve ke IP ini
+                                {% else %}<span class="text-secondary">Tidak ada PTR</span>{% endif %}</td></tr>
+                        </tbody>
+                    </table>
+                {% endcall %}
+                {% call result_card('Blacklist (DNSBL)', 'bi-shield-exclamation', 'danger', toolbar=False) %}
+                    {% if not report.dnsbl %}
+                    <span class="text-secondary">Pengecekan DNSBL hanya untuk IPv4.</span>
+                    {% else %}
+                    <table class="table table-dark table-striped table-sm mb-0">
+                        <tbody>
+                        {% for b in report.dnsbl %}
+                            <tr><td class="fw-bold">{{ b.list }}</td><td>
+                                {% if b.status == 'listed' %}<span class="badge bg-danger">Terdaftar</span>
+                                {% elif b.status == 'clean' %}<span class="badge bg-success">Bersih</span>
+                                {% else %}<span class="badge bg-secondary">Error</span>{% endif %}
+                                {% if b.detail %}<small class="text-secondary ms-1">{{ b.detail }}</small>{% endif %}
+                            </td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    {% endif %}
+                {% endcall %}
+            </div>
+        </div>
+        {% elif not error %}
+        <div class="card border-secondary"><div class="card-body text-secondary">
+            <i class="bi bi-arrow-left"></i> Masukkan alamat IP, atau klik <strong>Gunakan IP saya</strong> untuk memeriksa IP publik Anda.
+        </div></div>
+        {% endif %}
+
+        <div class="card border-secondary mt-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-hdd-network"></i> Tes DNS resolver saya (DNS leak test)</span>
+                <button type="button" class="btn btn-sm btn-outline-warning" id="dnstest-run"><i class="bi bi-play-fill"></i> Jalankan</button>
+            </div>
+            <div class="card-body d-none" id="dnstest-body">
+                <p class="small text-secondary">Probe nama acak lewat test.nextdns.io dan edns.ip-api.com dari browser Anda, untuk melihat
+                    resolver DNS yang benar-benar dipakai perangkat/jaringan Anda.</p>
+                <div class="table-responsive">
+                    <table class="table table-dark table-striped table-sm">
+                        <thead><tr><th>Resolver</th><th>Hostname</th><th>ASN / Organisasi</th><th>Negara</th></tr></thead>
+                        <tbody id="dnstest-rows"></tbody>
+                    </table>
+                </div>
+                <div id="dnstest-ecs" class="small text-secondary"></div>
+                <div id="dnstest-verdict" class="alert alert-secondary mb-0 mt-2 small"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='ip_check.js') }}"></script>
+{% endblock %}

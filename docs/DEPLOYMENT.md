@@ -8,7 +8,7 @@ cp .env.example .env          # isi MOTOKU_SECRET_KEY, MOTOKU_AUTH_USER/PASSWORD
 docker compose up -d --build
 ```
 
-Layanan: `motoku` (gunicorn gthread, port 5000), `worker` (RQ, menjalankan
+Layanan: `motoku` (gunicorn gthread, port 5000 di container, dipublikasikan ke host di 5001), `worker` (RQ, menjalankan
 recon/scan/watch), `redis` (cache, kuota, antrian). Volume `./data` menyimpan
 SQLite, lampiran case, screenshot, dan dataset. Image menyertakan nmap,
 Chromium, exiftool, dan Tesseract (eng+ind).

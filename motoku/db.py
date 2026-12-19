@@ -7,6 +7,7 @@ and a simple migration path from the legacy JSON files.
 """
 
 import json
+import math
 import os
 import sqlite3
 import threading
@@ -27,6 +28,24 @@ CREATE TABLE IF NOT EXISTS tracking (
     location_json TEXT,
     device_info_json TEXT
 );
+
+CREATE TABLE IF NOT EXISTS track_points (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tracking_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    lat REAL NOT NULL,
+    lng REAL NOT NULL,
+    accuracy REAL,
+    timestamp TEXT NOT NULL,
+    ip TEXT,
+    user_agent TEXT,
+    device_info_json TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (tracking_id, seq),
+    FOREIGN KEY (tracking_id) REFERENCES tracking(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS track_points_track_idx ON track_points (tracking_id, seq);
 
 CREATE TABLE IF NOT EXISTS cameras (
     id TEXT PRIMARY KEY,
@@ -311,6 +330,7 @@ def _init_schema():
     with connection() as conn:
         conn.executescript(SCHEMA)
         _add_missing_columns(conn)
+        _backfill_track_points()
 
 
 # Columns added after the first release; applied idempotently on start-up.
@@ -420,6 +440,147 @@ def update_tracking_location(tracking_id, location, device_info=None):
             ('success', json.dumps(location), device_json, tracking_id),
         )
         return cursor.rowcount > 0
+
+
+def _track_point(row):
+    return {
+        'seq': row['seq'],
+        'lat': row['lat'],
+        'lng': row['lng'],
+        'accuracy': row['accuracy'],
+        'timestamp': row['timestamp'],
+        'created_at': row['created_at'],
+        'ip': row['ip'],
+        'user_agent': row['user_agent'],
+    }
+
+
+def _haversine_m(first, second):
+    radius = 6371008.8
+    phi1, phi2 = math.radians(first['lat']), math.radians(second['lat'])
+    dphi = phi2 - phi1
+    dlambda = math.radians(second['lng'] - first['lng'])
+    h = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    return 2 * radius * math.asin(min(1.0, math.sqrt(h)))
+
+
+def _parse_time(value):
+    text = str(value or '')
+    for fmt in ('%Y-%m-%d %H:%M:%S.%f', '%Y-%m-%d %H:%M:%S'):
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def add_track_point(tracking_id, location, device_info=None, ip=None, user_agent=None):
+    """Simpan satu titik lokasi. Mengembalikan titik yang disimpan, atau None bila tidak valid.
+
+    Titik yang identik dalam 5 detik diabaikan (retry/klik ganda), tapi titik
+    yang berbeda tetap ditambahkan sehingga lintasan bisa diputar.
+    """
+    if not isinstance(location, dict):
+        return None
+    try:
+        lat = float(location.get('lat'))
+        lng = float(location.get('lng'))
+    except (AttributeError, TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return None
+
+    accuracy = location.get('accuracy')
+    try:
+        accuracy = float(accuracy) if accuracy is not None else None
+    except (TypeError, ValueError):
+        accuracy = None
+
+    timestamp = location.get('timestamp') or _now()
+    device_json = json.dumps(device_info) if device_info is not None else None
+
+    now = datetime.now()
+    with connection() as conn:
+        last = conn.execute(
+            'SELECT seq, lat, lng, created_at FROM track_points WHERE tracking_id = ? ORDER BY seq DESC LIMIT 1',
+            (tracking_id,),
+        ).fetchone()
+        if last is not None:
+            last_time = _parse_time(last['created_at'])
+            gap = (now - last_time).total_seconds() if last_time else 0
+            if gap <= 5 and round(last['lat'], 5) == round(lat, 5) and round(last['lng'], 5) == round(lng, 5):
+                return None
+
+        seq = conn.execute(
+            'SELECT COALESCE(MAX(seq), 0) AS s FROM track_points WHERE tracking_id = ?', (tracking_id,)
+        ).fetchone()['s'] + 1
+        conn.execute(
+            'INSERT INTO track_points (tracking_id, seq, lat, lng, accuracy, timestamp, ip, user_agent, device_info_json, created_at) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (tracking_id, seq, lat, lng, accuracy, timestamp, ip, user_agent, device_json,
+             now.strftime('%Y-%m-%d %H:%M:%S.%f')[:-3]),
+        )
+        conn.execute(
+            'UPDATE tracking SET status = ?, location_json = ?, device_info_json = ? WHERE id = ?',
+            ('success', json.dumps(location), device_json, tracking_id),
+        )
+        return {'seq': seq, 'lat': lat, 'lng': lng}
+
+
+def list_track_points(tracking_id, limit=5000):
+    with connection() as conn:
+        rows = conn.execute(
+            'SELECT seq, lat, lng, accuracy, timestamp, created_at, ip, user_agent FROM track_points '
+            'WHERE tracking_id = ? ORDER BY seq ASC LIMIT ?',
+            (tracking_id, limit),
+        ).fetchall()
+    return [_track_point(row) for row in rows]
+
+
+def tracking_summary(tracking_id, points=None):
+    points = list_track_points(tracking_id) if points is None else points
+    if not points:
+        return {'point_count': 0, 'distance_m': 0.0, 'duration_s': 0, 'avg_speed_mps': 0.0,
+                'first': None, 'last': None, 'bounds': None}
+
+    distance = sum(_haversine_m(points[i - 1], points[i]) for i in range(1, len(points)))
+    first_time = _parse_time(points[0].get('created_at')) or _parse_time(points[0]['timestamp'])
+    last_time = _parse_time(points[-1].get('created_at')) or _parse_time(points[-1]['timestamp'])
+    duration = (last_time - first_time).total_seconds() if first_time and last_time else 0
+    lats = [point['lat'] for point in points]
+    lngs = [point['lng'] for point in points]
+
+    return {
+        'point_count': len(points),
+        'distance_m': round(distance, 1),
+        'duration_s': round(max(0.0, duration), 3),
+        'avg_speed_mps': round(distance / duration, 3) if duration > 0 else 0.0,
+        'first': points[0],
+        'last': points[-1],
+        'bounds': {'min_lat': min(lats), 'max_lat': max(lats), 'min_lng': min(lngs), 'max_lng': max(lngs)},
+    }
+
+
+def list_tracking_counts():
+    with connection() as conn:
+        rows = conn.execute('SELECT tracking_id AS id, COUNT(*) AS n FROM track_points GROUP BY tracking_id').fetchall()
+    return {row['id']: row['n'] for row in rows}
+
+
+def _backfill_track_points():
+    """Pindahkan titik lama yang masih disimpan di tracking.location_json."""
+    with connection() as conn:
+        rows = conn.execute('SELECT id, location_json FROM tracking WHERE location_json IS NOT NULL').fetchall()
+        for row in rows:
+            has_points = conn.execute('SELECT COUNT(*) AS c FROM track_points WHERE tracking_id = ?', (row['id'],)).fetchone()['c']
+            if has_points:
+                continue
+            try:
+                location = json.loads(row['location_json'])
+            except (TypeError, ValueError):
+                continue
+            if isinstance(location, dict) and location.get('lat') is not None and location.get('lng') is not None:
+                add_track_point(row['id'], location, None)
 
 
 # ── Cameras ──
